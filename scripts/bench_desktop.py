@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import datetime
+import hashlib
 import json
 import os
 import pathlib
@@ -138,6 +139,9 @@ def main():
         return {"n": len(values), "median": statistics.median(values), "min": min(values), "max": max(values)}
     output = {"schema_version":1,"recorded_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "display":"Xvfb 1600x1000x24", "reference":"Official T3 Code v0.1.15 Linux amd64 Debian package",
+              "rune_binary_sha256": hashlib.sha256(args.rune.read_bytes()).hexdigest(),
+              "rune_binary_bytes": args.rune.stat().st_size,
+              "source_commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
               "reference_flags":["--no-sandbox","--disable-gpu","--no-first-run","--password-store=basic"],
               "notes":["First nonuniform content may be a splash/loading screen. It is NOT time-to-interactive.",
                        "Fresh processes, warm filesystem caches and persistent temporary profiles after one discarded warmup.",

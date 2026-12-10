@@ -489,7 +489,7 @@ pub fn launch_projection(thread: &ThreadShell) -> ThreadProjection {
         turn_item("demo-user",1,"user_message","completed").with_message("demo-prompt"),
         turn_item("demo-reasoning",2,"reasoning","completed").with_text("Keep the current design. Add semantic markup and keyboard access, then review the patch."),
         turn_item("demo-command",3,"command_execution","completed").with_input("npm test -- activity-feed").with_output("PASS activity-feed: keyboard navigation and announcements").with_exit(0),
-        turn_item("demo-file",4,"file_change","completed").with_file("src/ActivityFeed.tsx",3,1),
+        turn_item("demo-file",4,"file_change","completed").with_file("src/ActivityFeed.tsx",2,1),
         turn_item("demo-assistant",5,"assistant_message","completed").with_message("demo-reply"),
     ];
     projection

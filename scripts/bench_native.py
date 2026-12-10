@@ -62,7 +62,7 @@ def main():
               "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "binary_bytes": binary.stat().st_size,
               "system": {"os": platform.system(), "release": platform.release(), "arch": platform.machine(), "cpu": cpu},
-              "viewport": [1280, 840], "scale": 1, "warmups_per_scene": args.warmups,
+              "build": "optimized release with capture feature", "viewport": [1280, 840], "scale": 1, "warmups_per_scene": args.warmups,
               "notes": ["Fresh process for each sample; OS and GPU caches are warm. This is not a reboot-cold measurement.",
                         "headless_ms ends when GPU-complete offscreen pixels are readable, not when an OS window is interactive.",
                         "process_wall_ms includes process startup, GPU readback and shutdown; it is not first-paint latency.",
