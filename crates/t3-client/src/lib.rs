@@ -6,6 +6,7 @@
 
 mod actor;
 mod connect;
+mod ticket;
 mod url;
 
 pub use url::socket_url;

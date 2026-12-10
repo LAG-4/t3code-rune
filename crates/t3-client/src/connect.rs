@@ -1,10 +1,12 @@
-//! Establishing the WebSocket, including the bearer handshake.
+//! Establishing the WebSocket, including the bearer handshake and ticket exchange.
 
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Error as WsError;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+
+use crate::ticket::{self, TicketError};
 
 pub type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -23,13 +25,30 @@ impl ConnectError {
     }
 }
 
-/// Opens the socket. Bearer credentials travel in a header, which browser WebSockets cannot do
-/// but a native client can.
+/// Opens the socket. Bearer credentials are exchanged for a short-lived WebSocket ticket when the
+/// server offers that route; otherwise the credential travels in the Authorization header.
 pub async fn connect(url: &str, token: &str) -> Result<Ws, ConnectError> {
-    let mut request = url
+    let token = token.trim();
+    let mut socket_url = url.to_owned();
+    if !token.is_empty() {
+        let url_owned = url.to_owned();
+        let token_owned = token.to_owned();
+        match tokio::task::spawn_blocking(move || ticket::mint_ticket(&url_owned, &token_owned))
+            .await
+        {
+            Ok(Ok(ticket)) => match ticket::with_ticket(url, &ticket) {
+                Ok(with_ticket) => socket_url = with_ticket,
+                Err(error) => return Err(ConnectError::Other(error)),
+            },
+            Ok(Err(TicketError::Auth(message))) => return Err(ConnectError::Auth(message)),
+            // No ticket route (older server) or an HTTP failure: try the header path.
+            _ => {}
+        }
+    }
+
+    let mut request = socket_url
         .into_client_request()
         .map_err(|error| ConnectError::Other(error.to_string()))?;
-    let token = token.trim();
     if !token.is_empty() {
         let value = HeaderValue::from_str(&format!("Bearer {token}"))
             .map_err(|_| ConnectError::Other("The token contains invalid characters".to_owned()))?;

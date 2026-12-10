@@ -16,6 +16,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 url = "2"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 
 # Rune vendors patched crates in its repository; apps that build Rune must patch them too.
 # Keep every rev equal to the `rune` rev above.

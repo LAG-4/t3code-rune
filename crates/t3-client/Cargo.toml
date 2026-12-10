@@ -15,6 +15,7 @@ tokio = { workspace = true }
 tokio-tungstenite = { workspace = true }
 futures-util = { workspace = true }
 url = { workspace = true }
+ureq = { workspace = true }
 
 [[bin]]
 name = "t3probe"
