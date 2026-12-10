@@ -654,19 +654,17 @@ impl App {
             return;
         }
         self.diff_open = true;
-        self.diff = None;
-        self.diff_error = None;
-        self.load_diff();
+        self.refresh_diff();
     }
 
     pub fn refresh_diff(&mut self) {
+        if !self.diff_open {
+            return;
+        }
         if self.demo_mode {
             self.diff = Some(fixtures::launch_diff());
             self.diff_loading = false;
             self.diff_error = None;
-            return;
-        }
-        if !self.diff_open {
             return;
         }
         self.diff = None;
