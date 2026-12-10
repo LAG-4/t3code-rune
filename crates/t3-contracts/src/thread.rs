@@ -76,7 +76,7 @@ pub struct TurnItem {
     pub message: Option<String>,
     pub explanation: Option<String>,
     pub steps: Vec<PlanStep>,
-    pub questions: Vec<Value>,
+    pub questions: Vec<UserQuestion>,
     pub streaming: bool,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
@@ -87,6 +87,46 @@ pub struct TurnItem {
     pub result: Option<String>,
     pub tool_surface: Option<String>,
     pub tool_icon: Option<String>,
+    pub request_id: Option<String>,
+    pub request_kind: Option<String>,
+    pub options: Vec<ApprovalOption>,
+    pub full_access_override: Option<String>,
+    pub app_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ApprovalOption {
+    pub decision: String,
+    pub label: String,
+    pub warning: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UserQuestion {
+    pub id: String,
+    pub header: String,
+    pub question: String,
+    pub options: Vec<QuestionOption>,
+    pub multi_select: bool,
+    pub allow_custom_answer: bool,
+    pub required: bool,
+    pub initial_answer: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuestionOption {
+    pub label: String,
+    pub description: String,
+    pub value: Option<String>,
+}
+
+impl QuestionOption {
+    pub fn answer_value(&self) -> String {
+        self.value.clone().unwrap_or_else(|| self.label.clone())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

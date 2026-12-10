@@ -52,6 +52,9 @@ enum Pending {
     },
     ServerConfig,
     LaunchThread,
+    Respond {
+        request_id: String,
+    },
 }
 
 #[derive(Clone)]
@@ -194,6 +197,7 @@ impl Actor {
                 title,
                 text,
                 model,
+                runtime_mode,
             } => {
                 let text = text.trim();
                 if text.is_empty() {
@@ -210,6 +214,7 @@ impl Actor {
                     &title,
                     text,
                     &model,
+                    &runtime_mode,
                 );
                 self.request(LAUNCH_THREAD, payload, Pending::LaunchThread)
                     .await;
@@ -217,6 +222,40 @@ impl Actor {
             Command::RefreshProviders => {
                 self.request(GET_SERVER_CONFIG, json!({}), Pending::ServerConfig)
                     .await;
+            }
+            Command::RespondApproval {
+                thread_id,
+                request_id,
+                decision,
+            } => {
+                let command_id = new_id();
+                let payload =
+                    t3_contracts::respond_approval(&command_id, &thread_id, &request_id, &decision);
+                self.request(
+                    DISPATCH_COMMAND,
+                    payload,
+                    Pending::Respond {
+                        request_id: request_id.clone(),
+                    },
+                )
+                .await;
+            }
+            Command::RespondUserInput {
+                thread_id,
+                request_id,
+                answers,
+            } => {
+                let command_id = new_id();
+                let payload =
+                    t3_contracts::respond_user_input(&command_id, &thread_id, &request_id, answers);
+                self.request(
+                    DISPATCH_COMMAND,
+                    payload,
+                    Pending::Respond {
+                        request_id: request_id.clone(),
+                    },
+                )
+                .await;
             }
         }
     }
@@ -501,6 +540,13 @@ impl Actor {
                         },
                         Err(message) => self.shared.push(Event::Error {
                             operation: "providers".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::Respond { request_id } => match exit.into_result() {
+                        Ok(_) => self.shared.push(Event::Responded { request_id }),
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "respond".to_owned(),
                             message,
                         }),
                     },

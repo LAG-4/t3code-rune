@@ -30,7 +30,7 @@ server, not just a fixture.
 | Markdown rendering | done | `rune-kit` Markdown: headings, lists, tables, links, syntax-highlighted fences |
 | Reasoning + plan artifacts | planned | Collapsible rows |
 | Tool calls / command output | partial | Turn-item rows with collapsible output; live streaming output via `subscribeCommandOutput` pending |
-| Permission + question cards | partial | Cards render pending approvals/questions; responding is not wired yet |
+| Permission + question cards | partial | Approvals and option-based questions answered via `runtime-request.respond`; approvals verified live, custom question answers pending |
 | Diffs + checkpoints | planned | `getTurnDiff`, `getFullThreadDiff`, review surfaces |
 | Message actions | planned | Copy, edit, fork, rewind, quote |
 

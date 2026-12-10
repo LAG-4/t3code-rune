@@ -56,6 +56,38 @@ pub fn message_dispatch(command_id: &str, thread_id: &str, message_id: &str, tex
     .expect("message.dispatch serializes")
 }
 
+/// Answers a permission or tool approval request.
+pub fn respond_approval(
+    command_id: &str,
+    thread_id: &str,
+    request_id: &str,
+    decision: &str,
+) -> Value {
+    json!({
+        "type": "runtime-request.respond",
+        "commandId": command_id,
+        "threadId": thread_id,
+        "requestId": request_id,
+        "decision": decision,
+    })
+}
+
+/// Answers a user-input request. `answers` maps question id to the chosen value (or values).
+pub fn respond_user_input(
+    command_id: &str,
+    thread_id: &str,
+    request_id: &str,
+    answers: Value,
+) -> Value {
+    json!({
+        "type": "runtime-request.respond",
+        "commandId": command_id,
+        "threadId": thread_id,
+        "requestId": request_id,
+        "answers": answers,
+    })
+}
+
 /// Stops the thread's active run.
 pub fn thread_stop(command_id: &str, thread_id: &str) -> Value {
     json!({
@@ -95,7 +127,7 @@ struct LaunchThread<'a> {
     title: &'a str,
     generate_title: bool,
     model_selection: &'a crate::server::ModelSelection,
-    runtime_mode: &'static str,
+    runtime_mode: &'a str,
     interaction_mode: &'static str,
     workspace_strategy: WorkspaceStrategy,
     initial_message: InitialMessage<'a>,
@@ -110,6 +142,7 @@ pub fn launch_thread(
     title: &str,
     text: &str,
     model: &crate::server::ModelSelection,
+    runtime_mode: &str,
 ) -> Value {
     serde_json::to_value(LaunchThread {
         command_id,
@@ -119,7 +152,7 @@ pub fn launch_thread(
         title,
         generate_title: false,
         model_selection: model,
-        runtime_mode: "full-access",
+        runtime_mode,
         interaction_mode: "default",
         workspace_strategy: WorkspaceStrategy { kind: "root" },
         initial_message: InitialMessage {
@@ -165,7 +198,16 @@ mod tests {
     #[test]
     fn a_launch_thread_payload_matches_the_contract_fields() {
         let model = crate::server::ModelSelection::new("codex", "gpt-6-luna");
-        let command = launch_thread("c1", "t1", "m1", "p1", "Hello", "Hi there", &model);
+        let command = launch_thread(
+            "c1",
+            "t1",
+            "m1",
+            "p1",
+            "Hello",
+            "Hi there",
+            &model,
+            "full-access",
+        );
         assert_eq!(
             command,
             json!({
@@ -180,6 +222,30 @@ mod tests {
                 "interactionMode": "default",
                 "workspaceStrategy": {"type": "root"},
                 "initialMessage": {"messageId": "m1", "text": "Hi there", "attachments": []}
+            })
+        );
+    }
+
+    #[test]
+    fn a_runtime_request_response_matches_the_contract_fields() {
+        assert_eq!(
+            respond_approval("c1", "t1", "r1", "accept"),
+            json!({
+                "type": "runtime-request.respond",
+                "commandId": "c1",
+                "threadId": "t1",
+                "requestId": "r1",
+                "decision": "accept"
+            })
+        );
+        assert_eq!(
+            respond_user_input("c2", "t1", "r2", json!({"q1": "Yes"})),
+            json!({
+                "type": "runtime-request.respond",
+                "commandId": "c2",
+                "threadId": "t1",
+                "requestId": "r2",
+                "answers": {"q1": "Yes"}
             })
         );
     }

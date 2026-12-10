@@ -2,8 +2,8 @@
 //! can be rendered and reviewed without a live server.
 
 use t3_contracts::{
-    Message, ProjectShell, Provider, ProviderAuth, ProviderModel, ShellSnapshot, ThreadInfo,
-    ThreadProjection, ThreadShell, TurnItem,
+    ApprovalOption, Message, ProjectShell, Provider, ProviderAuth, ProviderModel, QuestionOption,
+    ShellSnapshot, ThreadInfo, ThreadProjection, ThreadShell, TurnItem, UserQuestion,
 };
 
 fn iso(seconds_ago: i64) -> String {
@@ -201,6 +201,51 @@ pub fn projection(thread: &ThreadShell) -> ThreadProjection {
             .with_exit(0),
         turn_item("item-file", 1_000_006, "file_change", "completed")
             .with_file("apps/desktop/src/ui.rs", 941, 12),
+        turn_item("item-approval", 1_000_007, "approval_request", "pending")
+            .with_request("request-approval")
+            .with_options(vec![
+                ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Allow once".to_owned(),
+                    warning: None,
+                },
+                ApprovalOption {
+                    decision: "acceptForSession".to_owned(),
+                    label: "Always for this session".to_owned(),
+                    warning: None,
+                },
+                ApprovalOption {
+                    decision: "decline".to_owned(),
+                    label: "Deny".to_owned(),
+                    warning: None,
+                },
+            ]),
+        turn_item("item-question", 1_000_008, "user_input_request", "pending")
+            .with_request("request-question")
+            .with_questions(vec![UserQuestion {
+                id: "scope".to_owned(),
+                header: "Next surface".to_owned(),
+                question: "Which surface should the port take next?".to_owned(),
+                options: vec![
+                    QuestionOption {
+                        label: "Terminals".to_owned(),
+                        description: "Ghostty-VT tabs and PTY streaming".to_owned(),
+                        value: None,
+                    },
+                    QuestionOption {
+                        label: "Diffs".to_owned(),
+                        description: "Review changes and checkpoints".to_owned(),
+                        value: None,
+                    },
+                    QuestionOption {
+                        label: "Settings".to_owned(),
+                        description: "Appearance, providers, keybindings".to_owned(),
+                        value: None,
+                    },
+                ],
+                required: true,
+                ..UserQuestion::default()
+            }]),
         turn_item("item-m3", 2_000_001, "user_message", "completed")
             .with_message("message-3"),
         turn_item("item-m4", 2_000_002, "assistant_message", "running")
@@ -246,6 +291,9 @@ trait TurnItemFixture {
     fn with_exit(self, exit: i32) -> Self;
     fn with_file(self, name: &str, additions: u32, deletions: u32) -> Self;
     fn with_streaming(self, streaming: bool) -> Self;
+    fn with_request(self, request_id: &str) -> Self;
+    fn with_options(self, options: Vec<ApprovalOption>) -> Self;
+    fn with_questions(self, questions: Vec<UserQuestion>) -> Self;
 }
 
 impl TurnItemFixture for TurnItem {
@@ -281,6 +329,18 @@ impl TurnItemFixture for TurnItem {
     }
     fn with_streaming(mut self, streaming: bool) -> Self {
         self.streaming = streaming;
+        self
+    }
+    fn with_request(mut self, request_id: &str) -> Self {
+        self.request_id = Some(request_id.to_owned());
+        self
+    }
+    fn with_options(mut self, options: Vec<ApprovalOption>) -> Self {
+        self.options = options;
+        self
+    }
+    fn with_questions(mut self, questions: Vec<UserQuestion>) -> Self {
+        self.questions = questions;
         self
     }
 }

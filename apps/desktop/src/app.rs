@@ -1,5 +1,7 @@
 //! App state, client events, and actions.
 
+use std::collections::HashMap;
+
 use rune::TextEdit;
 use t3_client::{Client, Command, ConnectionState, Event, Status, Waker, apply_shell_event};
 use t3_contracts::{
@@ -19,6 +21,7 @@ pub struct NewThreadForm {
     pub project_id: String,
     pub prompt: TextEdit,
     pub model: Option<ModelSelection>,
+    pub runtime_mode: String,
     pub error: Option<String>,
     pub submitting: bool,
 }
@@ -40,6 +43,7 @@ pub struct App {
     pub providers: Vec<Provider>,
     pub new_thread: Option<NewThreadForm>,
     pub expanded: std::collections::HashSet<String>,
+    pub answers: HashMap<String, HashMap<String, serde_json::Value>>,
 }
 
 impl App {
@@ -77,6 +81,7 @@ impl App {
             providers: Vec::new(),
             new_thread: None,
             expanded: std::collections::HashSet::new(),
+            answers: HashMap::new(),
         }
     }
 
@@ -200,6 +205,10 @@ impl App {
                 self.new_thread = None;
                 self.open_thread(&thread_id);
             }
+            Event::Responded { request_id } => {
+                self.answers.remove(&request_id);
+                self.notice = None;
+            }
             Event::Stopped { .. } => {
                 self.notice = Some("Stopped the run".to_owned());
             }
@@ -289,6 +298,7 @@ impl App {
             project_id: project.id,
             prompt: TextEdit::new(""),
             model,
+            runtime_mode: "full-access".to_owned(),
             error: None,
             submitting: false,
         });
@@ -312,6 +322,12 @@ impl App {
             form.project_id = project_id.to_owned();
             form.model = model;
             form.error = None;
+        }
+    }
+
+    pub fn select_runtime_mode(&mut self, mode: &str) {
+        if let Some(form) = &mut self.new_thread {
+            form.runtime_mode = mode.to_owned();
         }
     }
 
@@ -353,6 +369,7 @@ impl App {
             title,
             text,
             model,
+            runtime_mode: form.runtime_mode.clone(),
         });
     }
 
@@ -383,6 +400,97 @@ impl App {
             }
         }
         pick_catalog_model(&self.providers)
+    }
+
+    pub fn respond_approval(&mut self, request_id: &str, decision: &str) {
+        let Some(thread_id) = self.selected.clone() else {
+            return;
+        };
+        self.client.send(Command::RespondApproval {
+            thread_id,
+            request_id: request_id.to_owned(),
+            decision: decision.to_owned(),
+        });
+    }
+
+    pub fn toggle_answer(
+        &mut self,
+        request_id: &str,
+        question: &t3_contracts::UserQuestion,
+        option: &t3_contracts::QuestionOption,
+    ) {
+        let values = self.answers.entry(request_id.to_owned()).or_default();
+        let value = option.answer_value();
+        if question.multi_select {
+            let entry = values
+                .entry(question.id.clone())
+                .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+            let mut selected = match entry {
+                serde_json::Value::Array(items) => std::mem::take(items),
+                _ => Vec::new(),
+            };
+            if let Some(index) = selected
+                .iter()
+                .position(|item| item.as_str() == Some(value.as_str()))
+            {
+                selected.remove(index);
+            } else {
+                selected.push(serde_json::Value::String(value));
+            }
+            *entry = serde_json::Value::Array(selected);
+        } else {
+            values.insert(question.id.clone(), serde_json::Value::String(value));
+        }
+    }
+
+    pub fn is_selected(&self, request_id: &str, question_id: &str, value: &str) -> bool {
+        let Some(values) = self.answers.get(request_id) else {
+            return false;
+        };
+        match values.get(question_id) {
+            Some(serde_json::Value::Array(items)) => {
+                items.iter().any(|item| item.as_str() == Some(value))
+            }
+            Some(serde_json::Value::String(selected)) => selected == value,
+            _ => false,
+        }
+    }
+
+    pub fn can_submit_answers(
+        &self,
+        request_id: &str,
+        questions: &[t3_contracts::UserQuestion],
+    ) -> bool {
+        let Some(values) = self.answers.get(request_id) else {
+            return false;
+        };
+        questions.iter().all(|question| {
+            !question.required
+                || values.get(&question.id).is_some_and(|value| match value {
+                    serde_json::Value::Array(items) => !items.is_empty(),
+                    serde_json::Value::String(text) => !text.is_empty(),
+                    _ => false,
+                })
+        })
+    }
+
+    pub fn submit_answers(&mut self, request_id: &str) {
+        let Some(thread_id) = self.selected.clone() else {
+            return;
+        };
+        let Some(values) = self.answers.get(request_id) else {
+            return;
+        };
+        self.client.send(Command::RespondUserInput {
+            thread_id,
+            request_id: request_id.to_owned(),
+            answers: serde_json::Value::Object(
+                values
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            ),
+        });
     }
 
     pub fn toggle_expanded(&mut self, id: &str) {

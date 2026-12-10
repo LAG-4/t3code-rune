@@ -25,7 +25,8 @@ Early, but alive against a real server:
 - [x] Markdown with syntax-highlighted code blocks (rune-kit)
 - [x] New threads: provider/model picker (`server.getConfig`), `launchThread`, first message
 - [x] Turn items: reasoning, command rows, file changes, notices, plans, subagents
-- [ ] Answering permissions/questions, diffs, terminals, files, settings
+- [x] Permission approvals answered from the timeline (verified live)
+- [ ] Question cards, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
 

@@ -51,9 +51,22 @@ pub enum Command {
         title: String,
         text: String,
         model: t3_contracts::ModelSelection,
+        runtime_mode: String,
     },
     /// Refetch the provider catalog.
     RefreshProviders,
+    /// Answer a permission or tool approval request.
+    RespondApproval {
+        thread_id: String,
+        request_id: String,
+        decision: String,
+    },
+    /// Answer a user-input request with question-id keyed answers.
+    RespondUserInput {
+        thread_id: String,
+        request_id: String,
+        answers: serde_json::Value,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -110,6 +123,10 @@ pub enum Event {
     },
     /// The server's providers and models.
     Providers(t3_contracts::ProviderCatalog),
+    /// A pending request was answered.
+    Responded {
+        request_id: String,
+    },
     /// A stop request was accepted.
     Stopped {
         thread_id: String,

@@ -778,6 +778,60 @@ fn new_thread_view(app: &App, form: &NewThreadForm, p: &Palette) -> El {
     }
     body = body.child(models);
 
+    body = body.child(section_title("Permissions", p));
+    let mut modes = row().w_full().gap(6.0);
+    for (mode, label, hint) in [
+        ("full-access", "Full access", "Runs tools without asking."),
+        (
+            "auto",
+            "Auto",
+            "Lets the provider decide what needs asking.",
+        ),
+        (
+            "auto-accept-edits",
+            "Accept edits",
+            "Accepts file edits; asks before commands.",
+        ),
+        (
+            "approval-required",
+            "Ask first",
+            "Asks before commands and file changes.",
+        ),
+    ] {
+        let selected = form.runtime_mode == mode;
+        let chosen = mode.to_owned();
+        modes = modes.child(
+            el().role("button")
+                .label(label.to_owned())
+                .h(32.0)
+                .px(12.0)
+                .center()
+                .radius(6.0)
+                .fill(if selected { p.selected } else { p.card })
+                .border(1.0, if selected { p.text_faint } else { p.border })
+                .hover(p.selected)
+                .child(
+                    text(label.to_owned())
+                        .font(font(11.5, 550.0))
+                        .color(if selected { p.text } else { p.text_dim }),
+                )
+                .on_press(move |s: &mut App| s.select_runtime_mode(&chosen)),
+        );
+        let _ = hint;
+    }
+    body = body.child(modes);
+    let hint = match form.runtime_mode.as_str() {
+        "full-access" => "Runs tools without asking.",
+        "auto" => "Lets the provider decide what needs asking.",
+        "auto-accept-edits" => "Accepts file edits; asks before commands.",
+        _ => "Asks before commands and file changes.",
+    };
+    body = body.child(
+        text(hint.to_owned())
+            .font(font(10.5, 400.0))
+            .color(p.text_faint),
+    );
+
     let prompt = text_input(&form.prompt, font(13.5, 400.0))
         .key("new-thread-prompt")
         .label("First message")
@@ -1011,6 +1065,11 @@ fn timeline(app: &App, p: &Palette) -> El {
                     }
                 }
                 "checkpoint" => {}
+                "approval_request" | "user_input_request"
+                    if matches!(
+                        item.status.as_str(),
+                        "completed" | "cancelled" | "failed" | "interrupted"
+                    ) => {}
                 _ => {
                     inner = inner.child(turn_item_view(app, item, p));
                     rows += 1;
@@ -1163,7 +1222,7 @@ fn turn_item_view(app: &App, item: &TurnItem, p: &Palette) -> El {
         "todo_list" => todo_item(item, p),
         "proposed_plan" => plan_item(item, expanded, p),
         "approval_request" => approval_item(item, p),
-        "user_input_request" => question_item(item, p),
+        "user_input_request" => question_item(app, item, p),
         "subagent" => subagent_item(item, p),
         _ => generic_item(item, expanded, p),
     }
@@ -1519,15 +1578,36 @@ fn plan_item(item: &TurnItem, expanded: bool, p: &Palette) -> El {
 }
 
 fn approval_item(item: &TurnItem, p: &Palette) -> El {
+    let request_id = item.request_id.clone().unwrap_or_default();
     let detail = item
         .reason
         .clone()
         .or_else(|| item.prompt.clone())
         .unwrap_or_else(|| "The agent is waiting for a response.".to_owned());
+    let kind = item
+        .request_kind
+        .clone()
+        .unwrap_or_else(|| "approval".to_owned())
+        .replace('-', " ");
+    let mut buttons = row().w_full().gap(6.0);
+    if item.options.is_empty() {
+        buttons = buttons
+            .child(decision_button("Allow", "accept", &request_id, p))
+            .child(decision_button("Deny", "decline", &request_id, p));
+    } else {
+        for option in &item.options {
+            buttons = buttons.child(decision_button(
+                &option.label,
+                &option.decision,
+                &request_id,
+                p,
+            ));
+        }
+    }
     col()
         .key(format!("item-{}", item.id))
         .w_full()
-        .gap(4.0)
+        .gap(6.0)
         .padding(10.0)
         .radius(8.0)
         .fill(p.warning.alpha(0.07))
@@ -1542,7 +1622,9 @@ fn approval_item(item: &TurnItem, p: &Palette) -> El {
                     text(item.display_title())
                         .font(font(11.5, 650.0))
                         .color(p.warning),
-                ),
+                )
+                .child(el().grow(1.0))
+                .child(text(kind).font(font(10.0, 500.0)).color(p.text_faint)),
         )
         .child(
             text(detail)
@@ -1551,18 +1633,40 @@ fn approval_item(item: &TurnItem, p: &Palette) -> El {
                 .w_full()
                 .wrap(),
         )
-        .child(
-            text("Respond from T3 Code or the CLI in this build.")
-                .font(font(10.5, 400.0))
-                .color(p.text_faint),
-        )
+        .child(buttons)
 }
 
-fn question_item(item: &TurnItem, p: &Palette) -> El {
+fn decision_button(label: &str, decision: &str, request_id: &str, p: &Palette) -> El {
+    let request_id = request_id.to_owned();
+    let decision = decision.to_owned();
+    let accept = decision.starts_with("accept");
+    el().role("button")
+        .label(label.to_owned())
+        .h(26.0)
+        .px(12.0)
+        .center()
+        .radius(6.0)
+        .fill(if accept { p.primary } else { p.card })
+        .border(1.0, p.border)
+        .hover(if accept {
+            p.primary.mix(Color::WHITE, 0.1)
+        } else {
+            p.selected
+        })
+        .child(
+            text(label.to_owned())
+                .font(font(11.5, 550.0))
+                .color(if accept { p.on_primary } else { p.text }),
+        )
+        .on_press(move |s: &mut App| s.respond_approval(&request_id, &decision))
+}
+
+fn question_item(app: &App, item: &TurnItem, p: &Palette) -> El {
+    let request_id = item.request_id.clone().unwrap_or_default();
     let mut col = col()
         .key(format!("item-{}", item.id))
         .w_full()
-        .gap(4.0)
+        .gap(6.0)
         .padding(10.0)
         .radius(8.0)
         .fill(p.warning.alpha(0.07))
@@ -1580,27 +1684,120 @@ fn question_item(item: &TurnItem, p: &Palette) -> El {
                 ),
         );
     for question in &item.questions {
-        let header = question
-            .get("header")
-            .and_then(|value| value.as_str())
-            .unwrap_or("Question");
-        let body = question
-            .get("question")
-            .and_then(|value| value.as_str())
-            .unwrap_or("");
         col = col.child(
-            text(format!("{header} · {body}"))
-                .font(font(11.5, 400.0))
-                .color(p.text_dim)
+            text(format!("{} · {}", question.header, question.question))
+                .font(font(11.5, 500.0))
+                .color(p.text)
                 .w_full()
                 .wrap(),
         );
+        for option in &question.options {
+            let selected = app.is_selected(&request_id, &question.id, &option.answer_value());
+            col = col.child(question_option_row(
+                question,
+                option,
+                selected,
+                &request_id,
+                p,
+            ));
+        }
+        if question.multi_select {
+            col = col.child(
+                text("Select any that apply")
+                    .font(font(10.0, 400.0))
+                    .color(p.text_faint),
+            );
+        }
+        if question.allow_custom_answer && question.options.is_empty() {
+            col = col.child(
+                text("A custom answer is requested; answer from T3 Code or the CLI.")
+                    .font(font(10.5, 400.0))
+                    .color(p.text_faint)
+                    .w_full()
+                    .wrap(),
+            );
+        }
     }
-    col.child(
-        text("Answer from T3 Code or the CLI in this build.")
-            .font(font(10.5, 400.0))
-            .color(p.text_faint),
-    )
+    let can_submit = app.can_submit_answers(&request_id, &item.questions);
+    let submit_request = request_id.clone();
+    col = col.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                text("Answers are sent to the running turn.")
+                    .font(font(10.0, 400.0))
+                    .color(p.text_faint)
+                    .grow(1.0),
+            )
+            .child(
+                el().role("button")
+                    .label("Submit answers")
+                    .h(26.0)
+                    .px(12.0)
+                    .center()
+                    .radius(6.0)
+                    .fill(if can_submit { p.primary } else { p.selected })
+                    .child(text("Submit").font(font(11.5, 550.0)).color(if can_submit {
+                        p.on_primary
+                    } else {
+                        p.text_faint
+                    }))
+                    .on_press(move |s: &mut App| s.submit_answers(&submit_request)),
+            ),
+    );
+    col
+}
+
+fn question_option_row(
+    question: &t3_contracts::UserQuestion,
+    option: &t3_contracts::QuestionOption,
+    selected: bool,
+    request_id: &str,
+    p: &Palette,
+) -> El {
+    let request_id = request_id.to_owned();
+    let question = question.clone();
+    let option = option.clone();
+    let label = option.label.clone();
+    let description = option.description.clone();
+    row()
+        .w_full()
+        .min_h(30.0)
+        .px(8.0)
+        .py(4.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .fill(if selected {
+            p.selected
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover(p.hover)
+        .hit()
+        .on_press(move |s: &mut App| s.toggle_answer(&request_id, &question, &option))
+        .child(dot(if selected { p.success } else { p.text_faint }, 5.0))
+        .child(
+            col()
+                .grow(1.0)
+                .gap(1.0)
+                .child(
+                    text(label)
+                        .font(font(11.5, 500.0))
+                        .color(p.text)
+                        .w_full()
+                        .wrap(),
+                )
+                .child(
+                    text(description)
+                        .font(font(10.5, 400.0))
+                        .color(p.text_faint)
+                        .w_full()
+                        .wrap(),
+                ),
+        )
 }
 
 fn subagent_item(item: &TurnItem, p: &Palette) -> El {
