@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds T3 Code Rune for macOS and packages it as a DMG. Run on macOS.
+# Builds Rune Client for macOS and packages it as a DMG. Run on macOS.
 #   apps/desktop/scripts/package-macos.sh [--open]
 set -eu
 
@@ -15,8 +15,8 @@ else
     BIN="$ROOT/target/debug/t3code-rune"
 fi
 
-APP="$ROOT/dist/T3 Code Rune.app"
-DMG="$ROOT/dist/T3CodeRune.dmg"
+APP="$ROOT/dist/Rune Client.app"
+DMG="$ROOT/dist/RuneClient.dmg"
 rm -rf "$APP" "$DMG"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/t3code-rune"
@@ -40,7 +40,7 @@ fi
 # Ad-hoc signature: enough for Gatekeeper to accept a locally built, unquarantined app.
 codesign --force --deep --sign - "$APP" >/dev/null
 
-hdiutil create -volname "T3 Code Rune" -srcfolder "$APP" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "Rune Client" -srcfolder "$APP" -ov -format UDZO "$DMG" >/dev/null
 echo "$DMG"
 if [ "${1:-}" = "--open" ]; then
     open "$DMG"
