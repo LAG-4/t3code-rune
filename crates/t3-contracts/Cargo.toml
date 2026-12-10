@@ -1,0 +1,11 @@
+[package]
+name = "t3-contracts"
+description = "T3 Code wire contracts: Effect RPC envelope and orchestration payloads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
