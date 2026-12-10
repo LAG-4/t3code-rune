@@ -1411,6 +1411,11 @@ impl App {
         self.status.url = Some("Scripted demo data".to_owned());
     }
 
+    pub fn scene_long_thread(&mut self) {
+        self.scene_thread();
+        fixtures::fill_long_thread(self.projection.as_mut().expect("fixture projection"));
+    }
+
     pub fn scene_thread(&mut self) {
         let shell = fixtures::shell();
         let thread = shell

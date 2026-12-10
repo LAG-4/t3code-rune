@@ -498,3 +498,38 @@ pub fn launch_projection(thread: &ThreadShell) -> ThreadProjection {
 pub fn launch_diff() -> ThreadDiff {
     serde_json::from_value(serde_json::json!({"threadId":"thread-rust-client","diff":"diff --git a/src/ActivityFeed.tsx b/src/ActivityFeed.tsx\n--- a/src/ActivityFeed.tsx\n+++ b/src/ActivityFeed.tsx\n@@ -1,5 +1,6 @@\n export function ActivityFeed({ activities }) {\n-  return <section>\n+  return <section aria-label=\"Activity feed\" aria-live=\"polite\">\n+    <h2 className=\"sr-only\">Activity feed</h2>\n     {activities.map(activity => <Activity key={activity.id} {...activity} />)}\n   </section>;\n }\n"})).expect("demo diff")
 }
+
+pub fn fill_long_thread(projection: &mut ThreadProjection) {
+    projection.messages.clear();
+    projection.turn_items.clear();
+    for turn in 1..=1_200 {
+        for (role, body) in [
+            (
+                "user",
+                format!("Review caching behavior for activity page {turn}."),
+            ),
+            (
+                "assistant",
+                format!(
+                    "Activity page **{turn}** uses the same query key on reload.\n\n- Confirmed the request is reused.\n- Checked the empty state.\n\n```ts\nconst activityKey = [\"activity\", {turn}];\n```"
+                ),
+            ),
+        ] {
+            let ordinal = projection.messages.len() as u64;
+            let id = format!("history-message-{ordinal}");
+            projection.turn_items.push(TurnItem {
+                id: format!("history-item-{ordinal}"),
+                ordinal,
+                kind: format!("{role}_message"),
+                message_id: Some(id.clone()),
+                ..TurnItem::default()
+            });
+            projection.messages.push(Message {
+                id,
+                role: role.to_owned(),
+                text: body,
+                ..Message::default()
+            });
+        }
+    }
+}

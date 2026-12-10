@@ -120,6 +120,7 @@ fn main() {
             ("new-thread", |s: &mut App| s.scene_new_thread()),
             ("add-project", |s: &mut App| s.scene_add_project()),
             ("thread", |s: &mut App| s.scene_thread()),
+            ("long-thread", |s: &mut App| s.scene_long_thread()),
             ("thread-menu", |s: &mut App| s.scene_thread_menu()),
             ("thread-diff", |s: &mut App| s.scene_thread_diff()),
             ("model-picker", |s: &mut App| {

@@ -24,17 +24,19 @@ def summarize(values):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=pathlib.Path, default=pathlib.Path("target/release/t3code-rune"))
+    parser.add_argument("--scene", action="append", help="Repeat to select scenes; defaults to the startup suite")
     parser.add_argument("--runs", type=int, default=20)
     parser.add_argument("--warmups", type=int, default=2)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
+    scenes = args.scene or ("connect", "thread", "model-picker")
     binary = args.binary.resolve()
     if args.runs < 2 or args.warmups < 0:
         parser.error("use at least two measured runs and nonnegative warmups")
     env = {key: value for key, value in os.environ.items() if key not in ("T3_URL", "T3_TOKEN", "T3_DEBUG")}
     rows = []
     with tempfile.TemporaryDirectory(prefix="rune-bench-") as directory:
-        for scene in ("connect", "thread", "model-picker"):
+        for scene in scenes:
             for run in range(args.warmups + args.runs):
                 rss_file = pathlib.Path(directory) / "rss.txt"
                 cmd = ["/usr/bin/time", "-f", "%M", "-o", str(rss_file), str(binary),
@@ -51,7 +53,7 @@ def main():
                 rows.append(row)
                 print(f"{scene}: {run + 1}/{args.runs + args.warmups}: {row['headless_ms']:.1f} ms", flush=True)
     summary = {}
-    for scene in ("connect", "thread", "model-picker"):
+    for scene in scenes:
         measured = [row for row in rows if row["scene"] == scene and not row["warmup"]]
         summary[scene] = {key: summarize([row[key] for row in measured])
                           for key in ("headless_ms", "gpu_init_ms", "frame_cpu_ms", "process_wall_ms", "peak_rss_kib")}
@@ -69,7 +71,7 @@ def main():
                         "headless_ms ends when GPU-complete offscreen pixels are readable, not when an OS window is interactive.",
                         "process_wall_ms includes process startup, GPU readback and shutdown; it is not first-paint latency.",
                         "peak_rss_kib is a client-process high-water mark and excludes the separately running T3 server.",
-                        "thread and model-picker use synthetic fixtures. No network or provider time is included."],
+                        "Conversation and picker scenes use synthetic fixtures. No network or provider time is included."],
               "summary": summary, "samples": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
