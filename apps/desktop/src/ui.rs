@@ -455,10 +455,14 @@ fn sidebar(app: &App, p: &Palette) -> El {
                 .center_y()
                 .child(dot(status_color_of(app, p), 6.0))
                 .child(
-                    text(connection_label(&app.status))
-                        .font(font(11.5, 500.0))
-                        .color(p.text_dim)
-                        .grow(1.0),
+                    text(if app.demo_mode {
+                        "Demo data".to_owned()
+                    } else {
+                        connection_label(&app.status)
+                    })
+                    .font(font(11.5, 500.0))
+                    .color(p.text_dim)
+                    .grow(1.0),
                 )
                 .child(action("Disconnect", p, |s: &mut App| s.disconnect())),
         )

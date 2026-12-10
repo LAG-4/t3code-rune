@@ -9,6 +9,9 @@ license.workspace = true
 name = "t3code-rune"
 path = "src/main.rs"
 
+[features]
+capture = ["rune/tooling", "rune/keys-overlay"]
+
 [dependencies]
 t3-contracts = { path = "../../crates/t3-contracts" }
 t3-client = { path = "../../crates/t3-client" }

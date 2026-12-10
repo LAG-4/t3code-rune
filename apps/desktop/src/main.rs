@@ -114,6 +114,7 @@ fn main() {
         poll: Some(|s: &mut App, _time: f64, tx: &mut Tx| s.poll(tx)),
         on_key: Some(on_key),
         scenes: &[
+            ("launch-demo", |s: &mut App| s.scene_launch_demo()),
             ("connect", |s: &mut App| s.scene_connect()),
             ("home", |s: &mut App| s.scene_home()),
             ("new-thread", |s: &mut App| s.scene_new_thread()),

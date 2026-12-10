@@ -2,3 +2,9 @@
 **/*.rs.bk
 .DS_Store
 *.log
+
+/dist
+__pycache__/
+.env
+.t3/
+apps/desktop/packaging/AppIcon.icns

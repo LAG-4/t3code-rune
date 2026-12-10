@@ -69,6 +69,7 @@ pub struct ModelPicker {
 }
 
 pub struct App {
+    pub demo_mode: bool,
     pub client: Client,
     pub status: Status,
     pub shell: Option<ShellSnapshot>,
@@ -121,6 +122,7 @@ impl App {
             .map(|(_, token)| token.clone())
             .unwrap_or_default();
         App {
+            demo_mode: false,
             client: Client::start(),
             status: Status::default(),
             shell: None,
@@ -658,6 +660,12 @@ impl App {
     }
 
     pub fn refresh_diff(&mut self) {
+        if self.demo_mode {
+            self.diff = Some(fixtures::launch_diff());
+            self.diff_loading = false;
+            self.diff_error = None;
+            return;
+        }
         if !self.diff_open {
             return;
         }
@@ -1015,6 +1023,15 @@ impl App {
         if let Some(form) = &mut self.new_thread {
             form.model = Some(selection.clone());
             form.error = None;
+        } else if self.demo_mode {
+            if let Some(thread) = self.shell.as_mut().and_then(|shell| {
+                shell
+                    .threads
+                    .iter_mut()
+                    .find(|thread| Some(&thread.id) == self.selected.as_ref())
+            }) {
+                thread.model_selection = serde_json::to_value(selection).ok();
+            }
         } else if let Some(thread_id) = self.selected.clone() {
             self.client.send(Command::SetThreadModel {
                 thread_id,
@@ -1081,6 +1098,15 @@ impl App {
     pub fn change_runtime_mode(&mut self, mode: &str) {
         if let Some(form) = &mut self.new_thread {
             form.runtime_mode = mode.to_owned();
+        } else if self.demo_mode {
+            if let Some(thread) = self.shell.as_mut().and_then(|shell| {
+                shell
+                    .threads
+                    .iter_mut()
+                    .find(|thread| Some(&thread.id) == self.selected.as_ref())
+            }) {
+                thread.runtime_mode = mode.to_owned();
+            }
         } else if let Some(thread_id) = self.selected.clone() {
             self.client.send(Command::SetRuntimeMode {
                 thread_id,
@@ -1105,6 +1131,18 @@ impl App {
     }
 
     pub fn toggle_model_favorite(&mut self, provider: &str, model: &str) {
+        if self.demo_mode {
+            if self.is_model_favorite(provider, model) {
+                self.favorites
+                    .retain(|favorite| favorite.provider != provider || favorite.model != model);
+            } else {
+                self.favorites.push(t3_contracts::ModelFavorite {
+                    provider: provider.to_owned(),
+                    model: model.to_owned(),
+                });
+            }
+            return;
+        }
         let favorite = !self.is_model_favorite(provider, model);
         self.pending_favorites
             .insert((provider.to_owned(), model.to_owned()), favorite);
@@ -1357,6 +1395,22 @@ impl App {
     pub fn scene_thread_menu(&mut self) {
         self.scene_thread();
         self.thread_menu = true;
+    }
+
+    pub fn scene_launch_demo(&mut self) {
+        self.scene_thread();
+        self.demo_mode = true;
+        self.shell = Some(fixtures::launch_shell());
+        let thread = self
+            .shell
+            .as_ref()
+            .and_then(|shell| shell.threads.first())
+            .expect("demo thread")
+            .clone();
+        self.selected = Some(thread.id.clone());
+        self.projection = Some(fixtures::launch_projection(&thread));
+        self.diff = Some(fixtures::launch_diff());
+        self.status.url = Some("Scripted demo data".to_owned());
     }
 
     pub fn scene_thread(&mut self) {

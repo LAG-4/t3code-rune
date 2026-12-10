@@ -452,3 +452,49 @@ index 1111111..2222222 100644
         repositories: Vec::new(),
     }
 }
+
+pub fn launch_shell() -> ShellSnapshot {
+    let mut shell = shell();
+    shell.projects.truncate(1);
+    shell.projects[0].title = "acme/activity-feed".to_owned();
+    shell.projects[0].workspace_root = "/demo/acme/activity-feed".to_owned();
+    shell.threads.truncate(2);
+    shell.threads[0].title = "Make the activity feed accessible".to_owned();
+    shell.threads[0].status = "completed".to_owned();
+    shell.threads[1].title = "Add keyboard shortcuts".to_owned();
+    shell.threads[1].status = "completed".to_owned();
+    shell.archived_threads.clear();
+    shell
+}
+
+pub fn launch_projection(thread: &ThreadShell) -> ThreadProjection {
+    let mut projection = projection(thread);
+    projection.messages = vec![
+        message(
+            "demo-prompt",
+            "user",
+            "Make the activity feed accessible. Add keyboard focus, announce new events, and keep the layout clean.",
+            120,
+            false,
+        ),
+        message(
+            "demo-reply",
+            "assistant",
+            "The feed now works with a keyboard and a screen reader.\n\n- Added a visible focus state to each activity.\n- New events are announced through a polite live region.\n- Preserved the existing spacing and layout.\n\n```tsx\n<section aria-label=\"Activity feed\" aria-live=\"polite\">\n  {activities.map(activity => <Activity key={activity.id} {...activity} />)}\n</section>\n```\n\nOpen **Changes** to review the patch.",
+            60,
+            false,
+        ),
+    ];
+    projection.turn_items = vec![
+        turn_item("demo-user",1,"user_message","completed").with_message("demo-prompt"),
+        turn_item("demo-reasoning",2,"reasoning","completed").with_text("Keep the current design. Add semantic markup and keyboard access, then review the patch."),
+        turn_item("demo-command",3,"command_execution","completed").with_input("npm test -- activity-feed").with_output("PASS activity-feed: keyboard navigation and announcements").with_exit(0),
+        turn_item("demo-file",4,"file_change","completed").with_file("src/ActivityFeed.tsx",3,1),
+        turn_item("demo-assistant",5,"assistant_message","completed").with_message("demo-reply"),
+    ];
+    projection
+}
+
+pub fn launch_diff() -> ThreadDiff {
+    serde_json::from_value(serde_json::json!({"threadId":"thread-rust-client","diff":"diff --git a/src/ActivityFeed.tsx b/src/ActivityFeed.tsx\n--- a/src/ActivityFeed.tsx\n+++ b/src/ActivityFeed.tsx\n@@ -1,5 +1,6 @@\n export function ActivityFeed({ activities }) {\n-  return <section>\n+  return <section aria-label=\"Activity feed\" aria-live=\"polite\">\n+    <h2 className=\"sr-only\">Activity feed</h2>\n     {activities.map(activity => <Activity key={activity.id} {...activity} />)}\n   </section>;\n }\n"})).expect("demo diff")
+}

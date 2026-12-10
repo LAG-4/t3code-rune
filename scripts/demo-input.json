@@ -1,0 +1,45 @@
+{
+  "events": [
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "model-trigger"
+    },
+    {
+      "t": 3.5,
+      "type": "type",
+      "text": "6.2",
+      "every": 0.15
+    },
+    {
+      "t": 5.0,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 6.5,
+      "type": "tap",
+      "key": "effort-high"
+    },
+    {
+      "t": 8.0,
+      "type": "tap",
+      "key": "speed-fast"
+    },
+    {
+      "t": 9.5,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 12.0,
+      "type": "tap",
+      "key": "toggle-diff"
+    },
+    {
+      "t": 19.5,
+      "type": "mark",
+      "name": "end"
+    }
+  ]
+}
