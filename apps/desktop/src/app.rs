@@ -130,7 +130,18 @@ impl App {
                         self.loading_thread = false;
                     }
                     ThreadEvent::Synchronized => self.loading_thread = false,
-                    ThreadEvent::Domain { .. } | ThreadEvent::TextDelta { .. } => {}
+                    ThreadEvent::Domain { event, .. } => {
+                        if let Some(message) = t3_contracts::domain_message(&event) {
+                            if let Some(projection) = &mut self.projection {
+                                projection.upsert_message(message);
+                            }
+                        }
+                    }
+                    ThreadEvent::TextDelta(delta) => {
+                        if let Some(projection) = &mut self.projection {
+                            projection.apply_text_delta(&delta);
+                        }
+                    }
                     ThreadEvent::Unknown(_) => {}
                 }
             }

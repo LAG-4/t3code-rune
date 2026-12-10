@@ -84,17 +84,31 @@ pub enum ThreadEvent {
         has_more_history: bool,
     },
     Synchronized,
-    /// A domain event the reducer does not apply yet; a refresh request follows.
+    /// A domain event. `message.updated` is applied directly; other event types are passed
+    /// through for surfaces that port later.
     Domain {
         sequence: u64,
         event: Value,
     },
     /// A streaming text delta (assistant text, reasoning, or a plan).
-    TextDelta {
-        kind: String,
-        value: Value,
-    },
+    TextDelta(TextDelta),
     Unknown(String),
+}
+
+/// One `text-delta` stream item.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextDelta {
+    pub sequence: u64,
+    pub target: String,
+    pub id: String,
+    pub mirror_item_id: Option<String>,
+    pub offset: usize,
+    pub chunk: String,
+    pub occurred_at: String,
+    pub updated_at: Option<String>,
+    pub mirror_updated_at: Option<String>,
+    pub done: bool,
 }
 
 impl ThreadEvent {
@@ -102,6 +116,56 @@ impl ThreadEvent {
     pub fn invalidates_projection(&self) -> bool {
         matches!(self, ThreadEvent::Domain { .. })
     }
+}
+
+impl ThreadProjection {
+    /// Replaces an existing message or appends a new one, by id.
+    pub fn upsert_message(&mut self, message: Message) {
+        match self
+            .messages
+            .iter_mut()
+            .find(|existing| existing.id == message.id)
+        {
+            Some(existing) => *existing = message,
+            None => self.messages.push(message),
+        }
+    }
+
+    /// Applies a `message` text delta when it extends the streaming message at its offset.
+    /// Offsets count UTF-16 code units, as the JavaScript clients do.
+    pub fn apply_text_delta(&mut self, delta: &TextDelta) -> bool {
+        if delta.target != "message" {
+            return false;
+        }
+        let Some(message) = self
+            .messages
+            .iter_mut()
+            .rev()
+            .find(|message| message.id == delta.id)
+        else {
+            return false;
+        };
+        if !message.streaming || message.text.encode_utf16().count() != delta.offset {
+            return false;
+        }
+        message.text.push_str(&delta.chunk);
+        message.updated_at = delta
+            .updated_at
+            .clone()
+            .unwrap_or_else(|| delta.occurred_at.clone());
+        if delta.done {
+            message.streaming = false;
+        }
+        true
+    }
+}
+
+/// The message carried by a `message.updated` domain event, when this is one.
+pub fn domain_message(event: &Value) -> Option<Message> {
+    if event.get("type").and_then(Value::as_str)? != "message.updated" {
+        return None;
+    }
+    serde_json::from_value(event.get("payload")?.clone()).ok()
 }
 
 /// Decodes one thread stream value by its `kind` tag.
@@ -135,10 +199,9 @@ pub fn parse_thread_event(value: &Value) -> ThreadEvent {
             let event = value.get("event").cloned().unwrap_or(Value::Null);
             ThreadEvent::Domain { sequence, event }
         }
-        other if other.ends_with(".delta") => ThreadEvent::TextDelta {
-            kind: other.to_owned(),
-            value: value.clone(),
-        },
+        "text-delta" => serde_json::from_value(value.clone())
+            .map(ThreadEvent::TextDelta)
+            .unwrap_or_else(|error| ThreadEvent::Unknown(format!("text-delta: {error}"))),
         other => ThreadEvent::Unknown(other.to_owned()),
     }
 }
@@ -210,5 +273,62 @@ mod tests {
         };
         assert_eq!(sequence, 9);
         assert_eq!(projection.thread.id, "t1");
+    }
+
+    #[test]
+    fn a_message_update_upserts_by_id() {
+        let mut projection = ThreadProjection::default();
+        projection.upsert_message(Message {
+            id: "m1".to_owned(),
+            role: "user".to_owned(),
+            text: "Hi".to_owned(),
+            ..Message::default()
+        });
+        projection.upsert_message(Message {
+            id: "m1".to_owned(),
+            role: "user".to_owned(),
+            text: "Hi again".to_owned(),
+            ..Message::default()
+        });
+        projection.upsert_message(Message {
+            id: "m2".to_owned(),
+            role: "assistant".to_owned(),
+            text: "Hello".to_owned(),
+            ..Message::default()
+        });
+        assert_eq!(projection.messages.len(), 2);
+        assert_eq!(projection.messages[0].text, "Hi again");
+    }
+
+    #[test]
+    fn a_text_delta_appends_at_a_utf16_offset() {
+        let mut projection = ThreadProjection::default();
+        projection.upsert_message(Message {
+            id: "m1".to_owned(),
+            role: "assistant".to_owned(),
+            text: "Hi 👋".to_owned(),
+            streaming: true,
+            ..Message::default()
+        });
+        let delta: TextDelta = serde_json::from_value(serde_json::json!({
+            "kind": "text-delta",
+            "sequence": 4,
+            "target": "message",
+            "id": "m1",
+            "offset": 5,
+            "chunk": " there",
+            "occurredAt": "2026-01-01T00:00:02.000Z",
+            "done": true
+        }))
+        .unwrap();
+        assert!(projection.apply_text_delta(&delta));
+        assert_eq!(projection.messages[0].text, "Hi 👋 there");
+        assert!(!projection.messages[0].streaming);
+
+        let stale = TextDelta {
+            offset: 0,
+            ..delta
+        };
+        assert!(!projection.apply_text_delta(&stale));
     }
 }

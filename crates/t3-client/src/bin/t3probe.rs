@@ -157,8 +157,13 @@ fn main() {
                                 .unwrap_or("?")
                         );
                     }
-                    ThreadEvent::TextDelta { kind, .. } => {
-                        println!("  {kind}");
+                    ThreadEvent::TextDelta(delta) => {
+                        println!(
+                            "  text-delta {} bytes at {} on {}",
+                            delta.chunk.len(),
+                            delta.offset,
+                            delta.target
+                        );
                     }
                     ThreadEvent::Unknown(kind) => eprintln!("thread item ignored: {kind}"),
                 },

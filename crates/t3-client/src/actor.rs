@@ -73,7 +73,6 @@ struct Actor {
     pending: HashMap<u64, Pending>,
     next_id: u64,
     backoff_until: Option<Instant>,
-    refresh_deadline: Option<Instant>,
     refresh_in_flight: bool,
 }
 
@@ -94,7 +93,6 @@ pub async fn run(shared: Arc<Shared>, commands: mpsc::UnboundedReceiver<Command>
         pending: HashMap::new(),
         next_id: 0,
         backoff_until: None,
-        refresh_deadline: None,
         refresh_in_flight: false,
     };
     actor.run_loop().await;
@@ -104,7 +102,6 @@ impl Actor {
     async fn run_loop(&mut self) {
         loop {
             let backoff = self.backoff_until;
-            let refresh = self.refresh_deadline;
             tokio::select! {
                 biased;
                 command = self.commands.recv() => match command {
@@ -118,10 +115,6 @@ impl Actor {
                 _ = sleep_until(backoff.unwrap_or_else(Instant::now)), if backoff.is_some() => {
                     self.backoff_until = None;
                     self.start_connect();
-                },
-                _ = sleep_until(refresh.unwrap_or_else(Instant::now)), if refresh.is_some() => {
-                    self.refresh_deadline = None;
-                    self.refresh_thread().await;
                 },
             }
         }
@@ -159,18 +152,15 @@ impl Actor {
                 if self.sink.is_some() {
                     self.interrupt_thread_subscription().await;
                     self.refresh_in_flight = false;
-                    self.refresh_deadline = None;
                     self.subscribe_thread(&thread_id).await;
                 }
             }
             Command::CloseThread => {
                 self.open_thread = None;
-                self.refresh_deadline = None;
                 self.refresh_in_flight = false;
                 self.interrupt_thread_subscription().await;
             }
             Command::RefreshThread => {
-                self.refresh_deadline = None;
                 self.refresh_thread().await;
             }
             Command::SendMessage { thread_id, text } => {
@@ -380,9 +370,6 @@ impl Actor {
                         let thread_id = thread_id.clone();
                         for value in values {
                             let event = parse_thread_event(&value);
-                            if event.invalidates_projection() {
-                                self.queue_refresh();
-                            }
                             self.shared.push(Event::Thread {
                                 thread_id: thread_id.clone(),
                                 event,
@@ -504,7 +491,7 @@ impl Actor {
     async fn subscribe_thread(&mut self, thread_id: &str) {
         self.request(
             SUBSCRIBE_THREAD,
-            json!({ "threadId": thread_id }),
+            json!({ "threadId": thread_id, "acceptTextDeltas": true }),
             Pending::Thread {
                 thread_id: thread_id.to_owned(),
             },
@@ -520,7 +507,6 @@ impl Actor {
             return;
         }
         if self.refresh_in_flight {
-            self.refresh_deadline = Some(Instant::now() + Duration::from_millis(150));
             return;
         }
         self.refresh_in_flight = true;
@@ -534,12 +520,6 @@ impl Actor {
         .await;
         if self.sink.is_none() {
             self.refresh_in_flight = false;
-        }
-    }
-
-    fn queue_refresh(&mut self) {
-        if self.refresh_deadline.is_none() && self.open_thread.is_some() {
-            self.refresh_deadline = Some(Instant::now() + Duration::from_millis(120));
         }
     }
 
@@ -604,7 +584,6 @@ impl Actor {
         self.connecting = false;
         self.pending.clear();
         self.refresh_in_flight = false;
-        self.refresh_deadline = None;
     }
 
     fn schedule_backoff(&mut self, reason: String) {

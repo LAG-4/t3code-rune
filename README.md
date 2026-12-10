@@ -19,8 +19,8 @@ Early, but alive against a real server:
 - [x] Thread timeline (`orchestration.subscribeThread` + projection refetch)
 - [x] Composer (`orchestration.dispatchCommand`, `message.dispatch`)
 - [x] Stop a run, reconnect with backoff
-- [ ] Incremental timeline reducer and streaming text deltas
-- [ ] Markdown, tool rows, permissions, diffs, terminals, files, settings
+- [x] Incremental timeline reducer (`message.updated`) and message text deltas
+- [ ] Turn items, reasoning, plans, markdown, tool rows, permissions, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
 
