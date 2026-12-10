@@ -1,6 +1,6 @@
 //! The network actor: one socket at a time, typed subscriptions, and recovery.
 
-use crate::connect::{connect, ConnectError, Ws};
+use crate::connect::{ConnectError, Ws, connect};
 use crate::{Command, ConnectionState, Event, Shared};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use t3_contracts::{
-    dispatch_result_sequence, error_tag, failure_error, failure_message, message_dispatch, new_id,
-    parse_shell_event, parse_thread_event, thread_stop, ClientMessage, Exit, RequestId,
-    ServerMessage, ThreadProjection, DISPATCH_COMMAND, GET_THREAD_PROJECTION, SUBSCRIBE_SHELL,
-    SUBSCRIBE_THREAD,
+    ClientMessage, DISPATCH_COMMAND, Exit, GET_THREAD_PROJECTION, RequestId, SUBSCRIBE_SHELL,
+    SUBSCRIBE_THREAD, ServerMessage, ThreadProjection, dispatch_result_sequence, error_tag,
+    failure_error, failure_message, message_dispatch, new_id, parse_shell_event,
+    parse_thread_event, thread_stop,
 };
 use tokio::sync::mpsc;
-use tokio::time::{sleep_until, Instant};
+use tokio::time::{Instant, sleep_until};
 use tokio_tungstenite::tungstenite::Message;
 
 type Sink = SplitSink<Ws, Message>;
@@ -37,10 +37,19 @@ enum Inbound {
 
 enum Pending {
     Shell,
-    Thread { thread_id: String },
-    Projection { thread_id: String },
-    Dispatch { thread_id: String, message_id: String },
-    Stop { thread_id: String },
+    Thread {
+        thread_id: String,
+    },
+    Projection {
+        thread_id: String,
+    },
+    Dispatch {
+        thread_id: String,
+        message_id: String,
+    },
+    Stop {
+        thread_id: String,
+    },
 }
 
 #[derive(Clone)]
@@ -207,13 +216,15 @@ impl Actor {
         );
         let tx = self.inbound_tx.clone();
         tokio::spawn(async move {
-            let result =
-                match tokio::time::timeout(Duration::from_secs(12), connect(&target.url, &target.token))
-                    .await
-                {
-                    Ok(result) => result,
-                    Err(_) => Err(ConnectError::Other("connection timed out".to_owned())),
-                };
+            let result = match tokio::time::timeout(
+                Duration::from_secs(12),
+                connect(&target.url, &target.token),
+            )
+            .await
+            {
+                Ok(result) => result,
+                Err(_) => Err(ConnectError::Other("connection timed out".to_owned())),
+            };
             let _ = tx.send(Inbound::Connect { epoch, result });
         });
     }
@@ -347,7 +358,8 @@ impl Actor {
                 if std::env::var_os("T3_DEBUG").is_some() {
                     eprintln!("[t3] chunk id={request_id} values={}", values.len());
                 }
-                self.write_frame(ClientMessage::ack(request_id.clone())).await;
+                self.write_frame(ClientMessage::ack(request_id.clone()))
+                    .await;
                 let Some(id) = numeric_id(&request_id) else {
                     return;
                 };
@@ -361,8 +373,7 @@ impl Actor {
                                     value.get("sequence")
                                 );
                             }
-                            self.shared
-                                .push(Event::Shell(parse_shell_event(&value)));
+                            self.shared.push(Event::Shell(parse_shell_event(&value)));
                         }
                     }
                     Some(Pending::Thread { thread_id }) => {
@@ -395,8 +406,11 @@ impl Actor {
                     let message = failure_message_of(&exit);
                     self.teardown_session();
                     self.desired = None;
-                    self.shared
-                        .set_status(ConnectionState::AuthFailed, None, Some(message.clone()));
+                    self.shared.set_status(
+                        ConnectionState::AuthFailed,
+                        None,
+                        Some(message.clone()),
+                    );
                     self.shared.push(Event::Error {
                         operation: "authorization".to_owned(),
                         message,

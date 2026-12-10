@@ -1,0 +1,327 @@
+//! App state, client events, and actions.
+
+use rune::TextEdit;
+use t3_client::{Client, Command, ConnectionState, Event, Status, Waker, apply_shell_event};
+use t3_contracts::{ShellEvent, ShellSnapshot, ThreadEvent, ThreadProjection};
+
+use crate::fixtures;
+
+/// What the connect card is showing.
+pub struct ConnectForm {
+    pub url: TextEdit,
+    pub token: TextEdit,
+    pub error: Option<String>,
+}
+
+pub struct App {
+    pub client: Client,
+    pub status: Status,
+    pub shell: Option<ShellSnapshot>,
+    pub selected: Option<String>,
+    pub projection: Option<ThreadProjection>,
+    pub loading_thread: bool,
+    pub composer: TextEdit,
+    pub connect: ConnectForm,
+    pub show_connect: bool,
+    pub connecting: bool,
+    pub pending_send: Option<String>,
+    pub notice: Option<String>,
+    pub boot: Option<(String, String)>,
+}
+
+impl App {
+    pub fn new() -> App {
+        let boot = std::env::var("T3_URL").ok().map(|url| {
+            let token = std::env::var("T3_TOKEN").unwrap_or_default();
+            (url, token)
+        });
+        let url = boot
+            .as_ref()
+            .map(|(url, _)| url.clone())
+            .unwrap_or_else(|| "http://127.0.0.1:3773".to_owned());
+        let token = boot
+            .as_ref()
+            .map(|(_, token)| token.clone())
+            .unwrap_or_default();
+        App {
+            client: Client::start(),
+            status: Status::default(),
+            shell: None,
+            selected: None,
+            projection: None,
+            loading_thread: false,
+            composer: TextEdit::new(""),
+            connect: ConnectForm {
+                url: TextEdit::new(url),
+                token: TextEdit::new(token),
+                error: None,
+            },
+            show_connect: boot.is_none(),
+            connecting: false,
+            pending_send: None,
+            notice: None,
+            boot,
+        }
+    }
+
+    pub fn setup(&mut self, waker: Waker) {
+        self.client.set_waker(Some(waker));
+        if let Some((url, token)) = self.boot.take() {
+            self.connecting = true;
+            self.client.send(Command::Connect {
+                base_url: url,
+                token,
+            });
+        }
+    }
+
+    pub fn poll(&mut self) -> bool {
+        let events = self.client.drain();
+        if events.is_empty() {
+            return false;
+        }
+        for event in events {
+            self.apply(event);
+        }
+        true
+    }
+
+    pub fn apply(&mut self, event: Event) {
+        match event {
+            Event::Status(status) => {
+                let connected = status.state == ConnectionState::Connected;
+                if connected {
+                    self.connecting = false;
+                    if self.shell.is_some() {
+                        self.show_connect = false;
+                    }
+                }
+                if status.state == ConnectionState::AuthFailed {
+                    self.connecting = false;
+                    self.connect.error = status.detail.clone();
+                }
+                self.status = status;
+            }
+            Event::Shell(event) => {
+                if matches!(event, ShellEvent::Snapshot { .. }) {
+                    // A fresh shell means the workspace is ready; leave any connect card.
+                    self.show_connect = false;
+                    if self.shell.is_none() {
+                        self.shell = Some(ShellSnapshot::default());
+                    }
+                }
+                apply_shell_event(&mut self.shell, &event);
+                if let Some(snapshot) = &self.shell {
+                    if let Some(selected) = &self.selected {
+                        if snapshot.thread(selected).is_none() {
+                            self.selected = None;
+                            self.projection = None;
+                        }
+                    }
+                }
+            }
+            Event::Thread { thread_id, event } => {
+                if self.selected.as_deref() != Some(thread_id.as_str()) {
+                    return;
+                }
+                match event {
+                    ThreadEvent::Snapshot { projection, .. } => {
+                        self.projection = Some(projection);
+                        self.loading_thread = false;
+                    }
+                    ThreadEvent::Synchronized => self.loading_thread = false,
+                    ThreadEvent::Domain { .. } | ThreadEvent::TextDelta { .. } => {}
+                    ThreadEvent::Unknown(_) => {}
+                }
+            }
+            Event::ThreadProjection {
+                thread_id,
+                projection,
+            } => {
+                if self.selected.as_deref() == Some(thread_id.as_str()) {
+                    self.projection = Some(projection);
+                    self.loading_thread = false;
+                }
+            }
+            Event::Sent { .. } => {
+                self.pending_send = None;
+            }
+            Event::Stopped { .. } => {
+                self.notice = Some("Stopped the run".to_owned());
+            }
+            Event::Error { operation, message } => {
+                if operation == "send message" {
+                    if let Some(text) = self.pending_send.take() {
+                        if self.composer.text.is_empty() {
+                            self.composer.text = text;
+                        }
+                    }
+                }
+                self.notice = Some(message);
+            }
+        }
+    }
+
+    pub fn connected(&self) -> bool {
+        self.status.state == ConnectionState::Connected
+    }
+
+    pub fn connect_from_form(&mut self) {
+        let url = self.connect.url.text.trim().to_owned();
+        if url.is_empty() {
+            self.connect.error = Some("Enter the server URL".to_owned());
+            return;
+        }
+        self.connect.error = None;
+        self.notice = None;
+        self.connecting = true;
+        self.shell = None;
+        self.selected = None;
+        self.projection = None;
+        self.client.send(Command::Connect {
+            base_url: url,
+            token: self.connect.token.text.clone(),
+        });
+    }
+
+    pub fn disconnect(&mut self) {
+        self.client.send(Command::Disconnect);
+        self.shell = None;
+        self.selected = None;
+        self.projection = None;
+        self.show_connect = true;
+        self.connecting = false;
+        self.notice = None;
+        self.status = Status::default();
+    }
+
+    pub fn open_thread(&mut self, thread_id: &str) {
+        if self.selected.as_deref() == Some(thread_id) {
+            return;
+        }
+        self.selected = Some(thread_id.to_owned());
+        self.projection = None;
+        self.loading_thread = true;
+        self.notice = None;
+        self.client.send(Command::OpenThread {
+            thread_id: thread_id.to_owned(),
+        });
+    }
+
+    pub fn go_home(&mut self) {
+        self.selected = None;
+        self.projection = None;
+        self.loading_thread = false;
+        self.client.send(Command::CloseThread);
+    }
+
+    pub fn send_message(&mut self) {
+        let Some(thread_id) = self.selected.clone() else {
+            return;
+        };
+        let text = self.composer.text.trim().to_owned();
+        if text.is_empty() || !self.connected() {
+            return;
+        }
+        self.pending_send = Some(text.clone());
+        self.composer.clear();
+        self.notice = None;
+        self.client.send(Command::SendMessage { thread_id, text });
+    }
+
+    pub fn stop_thread(&mut self) {
+        let Some(thread_id) = self.selected.clone() else {
+            return;
+        };
+        self.client.send(Command::StopThread { thread_id });
+    }
+
+    /// The selected thread's shell row, when both exist.
+    pub fn selected_thread(&self) -> Option<&t3_contracts::ThreadShell> {
+        let snapshot = self.shell.as_ref()?;
+        let id = self.selected.as_ref()?;
+        snapshot.thread(id)
+    }
+
+    pub fn scene_connect(&mut self) {
+        self.show_connect = true;
+        self.shell = None;
+    }
+
+    pub fn scene_home(&mut self) {
+        self.shell = Some(fixtures::shell());
+        self.selected = None;
+        self.show_connect = false;
+        self.status.state = ConnectionState::Connected;
+        self.status.url = Some("http://127.0.0.1:3773".to_owned());
+        self.status.detail = None;
+    }
+
+    pub fn scene_thread(&mut self) {
+        let shell = fixtures::shell();
+        let thread = shell
+            .threads
+            .first()
+            .expect("the fixture always has a thread")
+            .clone();
+        self.selected = Some(thread.id.clone());
+        self.projection = Some(fixtures::projection(&thread));
+        self.shell = Some(shell);
+        self.loading_thread = false;
+        self.show_connect = false;
+        self.status.state = ConnectionState::Connected;
+        self.status.url = Some("http://127.0.0.1:3773".to_owned());
+        self.status.detail = None;
+    }
+}
+
+pub fn connection_label(status: &Status) -> String {
+    match &status.state {
+        ConnectionState::Idle => "Disconnected".to_owned(),
+        ConnectionState::Connecting { .. } => "Connecting…".to_owned(),
+        ConnectionState::Connected => "Connected".to_owned(),
+        ConnectionState::Backoff { .. } => "Reconnecting…".to_owned(),
+        ConnectionState::AuthFailed => "Access denied".to_owned(),
+    }
+}
+
+pub fn server_label(url: &str) -> String {
+    let trimmed = url.trim();
+    let without_scheme = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .or_else(|| trimmed.strip_prefix("ws://"))
+        .or_else(|| trimmed.strip_prefix("wss://"))
+        .unwrap_or(trimmed);
+    without_scheme
+        .split('/')
+        .next()
+        .unwrap_or(without_scheme)
+        .to_owned()
+}
+
+/// A compact age label for timeline rows: `now`, `4m`, `2h`, `3d`, then a date.
+pub fn relative_time(iso: &str) -> String {
+    let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(iso) else {
+        return String::new();
+    };
+    let now = chrono::Utc::now();
+    let then = parsed.with_timezone(&chrono::Utc);
+    let age = now.signed_duration_since(then);
+    if age.num_seconds() < 0 {
+        return String::new();
+    }
+    if age.num_seconds() < 60 {
+        "now".to_owned()
+    } else if age.num_minutes() < 60 {
+        format!("{}m", age.num_minutes())
+    } else if age.num_hours() < 24 {
+        format!("{}h", age.num_hours())
+    } else if age.num_days() < 7 {
+        format!("{}d", age.num_days())
+    } else if age.num_days() < 365 {
+        then.format("%b %-d").to_string()
+    } else {
+        then.format("%b %-d, %Y").to_string()
+    }
+}

@@ -1,10 +1,10 @@
 //! Establishing the WebSocket, including the bearer handshake.
 
 use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Error as WsError;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::Error as WsError;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 pub type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -39,9 +39,10 @@ pub async fn connect(url: &str, token: &str) -> Result<Ws, ConnectError> {
         Ok((socket, _response)) => Ok(socket),
         Err(WsError::Http(response)) => {
             let status = response.status();
-            let body = response.body().as_ref().map(|bytes| {
-                String::from_utf8_lossy(bytes).trim().to_owned()
-            });
+            let body = response
+                .body()
+                .as_ref()
+                .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned());
             let detail = body
                 .filter(|text| !text.is_empty())
                 .map(|text| format!("HTTP {status}: {text}"))

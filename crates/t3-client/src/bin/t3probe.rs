@@ -98,7 +98,7 @@ fn main() {
                         sent = true;
                     }
                 }
-                Event::Shell(ShellEvent::Snapshot(snapshot)) => {
+                Event::Shell(ShellEvent::Snapshot { snapshot, .. }) => {
                     println!(
                         "shell: {} project(s), {} active thread(s), sequence {}",
                         snapshot.projects.len(),
@@ -119,7 +119,11 @@ fn main() {
                     printed_threads = snapshot.threads.len();
                 }
                 Event::Shell(ShellEvent::ThreadUpdated { thread, .. }) => {
-                    println!("  thread.updated [{}] {}", thread.status, thread.display_title());
+                    println!(
+                        "  thread.updated [{}] {}",
+                        thread.status,
+                        thread.display_title()
+                    );
                 }
                 Event::Shell(ShellEvent::ProjectUpdated(project)) => {
                     println!("  project.updated {}", project.display_title());
@@ -140,18 +144,17 @@ fn main() {
                             projection.thread.id
                         );
                         for message in projection.visible_messages() {
-                            println!(
-                                "  [{}] {}",
-                                message.role,
-                                truncate(&message.text, 160)
-                            );
+                            println!("  [{}] {}", message.role, truncate(&message.text, 160));
                         }
                     }
                     ThreadEvent::Synchronized => println!("thread synchronized"),
                     ThreadEvent::Domain { sequence, event } => {
                         println!(
                             "  thread event {sequence}: {}",
-                            event.get("type").and_then(|value| value.as_str()).unwrap_or("?")
+                            event
+                                .get("type")
+                                .and_then(|value| value.as_str())
+                                .unwrap_or("?")
                         );
                     }
                     ThreadEvent::TextDelta { kind, .. } => {
@@ -160,10 +163,7 @@ fn main() {
                     ThreadEvent::Unknown(kind) => eprintln!("thread item ignored: {kind}"),
                 },
                 Event::ThreadProjection { projection, .. } => {
-                    println!(
-                        "thread refresh: {} message(s)",
-                        projection.messages.len()
-                    );
+                    println!("thread refresh: {} message(s)", projection.messages.len());
                     if let Some(message) = projection.messages.last() {
                         println!(
                             "  latest [{}] {}",
@@ -185,7 +185,12 @@ fn main() {
             client.send(Command::StopThread { thread_id: thread });
             std::thread::sleep(Duration::from_millis(800));
             for event in client.drain() {
-                if let Event::Error { message, .. } | Event::Status(t3_client::Status { detail: Some(message), .. }) = event {
+                if let Event::Error { message, .. }
+                | Event::Status(t3_client::Status {
+                    detail: Some(message),
+                    ..
+                }) = event
+                {
                     eprintln!("[late] {message}");
                 }
             }

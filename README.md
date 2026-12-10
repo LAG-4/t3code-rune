@@ -4,20 +4,23 @@ A native Rust client for [T3 Code](https://github.com/pingdotgg/t3code), built o
 [Rune](https://github.com/anomalyco/rune) GPU UI engine. No Electron, no Chromium, no DOM.
 
 This is a port of the T3 Code desktop client: the same server, the same wire protocol, a native
-client written from scratch in Rust.
+client written from scratch in Rust. The server stays on Node; this repository is the client.
 
 ## Status
 
-Early. The first milestone is a working vertical slice against a real T3 Code server:
+Early, but alive against a real server:
 
 - [x] Effect RPC wire protocol (JSON frames over WebSocket)
 - [x] Bearer-token connection to a direct server
 - [x] `orchestration.subscribeShell` — projects and threads, live
-- [ ] Project/thread sidebar
-- [ ] Thread timeline (`orchestration.subscribeThread`)
-- [ ] Composer (`orchestration.dispatchCommand` / `message.dispatch`)
-- [ ] Streaming assistant text
-- [ ] Terminals, diffs, files, settings, and the rest of T3 Code's surfaces
+- [x] Sidebar grouped by project, with live status
+- [x] Thread timeline (`orchestration.subscribeThread` + projection refetch)
+- [x] Composer (`orchestration.dispatchCommand`, `message.dispatch`)
+- [x] Stop a run, reconnect with backoff
+- [ ] Incremental timeline reducer and streaming text deltas
+- [ ] Markdown, tool rows, permissions, diffs, terminals, files, settings
+
+See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
 
 ## Workspace
 
@@ -25,10 +28,45 @@ Early. The first milestone is a working vertical slice against a real T3 Code se
 | --- | --- |
 | `crates/t3-contracts` | T3 Code wire types and the Effect RPC envelope |
 | `crates/t3-client` | WebSocket transport, subscriptions, reconnect, and typed events |
-| `apps/desktop` | The Rune app (in progress) |
+| `apps/desktop` | The Rune app |
 
 ## Run
 
+Start a T3 Code server and mint a token:
+
 ```sh
-cargo run -p t3-client --bin t3probe -- --url ws://127.0.0.1:3773 --token <bearer-token>
+t3 serve --port 4377 --base-dir /tmp/t3-dev
+t3 auth session issue --base-dir /tmp/t3-dev --token-only
 ```
+
+Then launch the client:
+
+```sh
+T3_URL=http://127.0.0.1:4377 T3_TOKEN=<token> cargo run -p t3code-rune
+```
+
+The connect card also accepts the URL and token directly.
+
+### Probe
+
+```sh
+cargo run -p t3-client --bin t3probe -- --url http://127.0.0.1:4377 --token <token>
+cargo run -p t3-client --bin t3probe -- --url http://127.0.0.1:4377 --token <token> \
+  --thread <thread-id> --send "Hello from Rust"
+```
+
+### Headless snapshots
+
+The app renders without a display, which is how the UI is reviewed in CI and by agents:
+
+```sh
+cargo run -p t3code-rune -- --scene thread --snap /tmp/thread.png --theme dark
+cargo run -p t3code-rune -- --scene home --snap /tmp/home.png
+cargo run -p t3code-rune -- --scene connect --snap /tmp/connect.png
+```
+
+## License
+
+MIT. T3 Code and Rune are MIT-licensed projects by their respective authors. T3 Code's
+trademarks and branding are not covered by its source license; this project is an independent
+client and uses its own name.

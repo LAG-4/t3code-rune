@@ -12,8 +12,8 @@ pub use url::socket_url;
 
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
-use t3_contracts::{ArchiveLocation, ShellEvent, ShellSnapshot, ThreadEvent, ThreadProjection};
+use t3_contracts::{ShellEvent, ShellSnapshot, ThreadEvent, ThreadProjection};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 pub use t3_contracts as contracts;
 
@@ -24,17 +24,27 @@ pub type Waker = Arc<dyn Fn() + Send + Sync>;
 #[derive(Clone, Debug)]
 pub enum Command {
     /// Connect (or switch) to a server. `base_url` accepts `http(s)://`, `ws(s)://`, or a host.
-    Connect { base_url: String, token: String },
+    Connect {
+        base_url: String,
+        token: String,
+    },
     Disconnect,
     /// Subscribe to this thread's projection; replaces any previously open thread.
-    OpenThread { thread_id: String },
+    OpenThread {
+        thread_id: String,
+    },
     CloseThread,
     /// Refetch the open thread's projection now.
     RefreshThread,
     /// Send a user message and start the turn.
-    SendMessage { thread_id: String, text: String },
+    SendMessage {
+        thread_id: String,
+        text: String,
+    },
     /// Stop the thread's active run.
-    StopThread { thread_id: String },
+    StopThread {
+        thread_id: String,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -70,7 +80,10 @@ impl Default for Status {
 pub enum Event {
     Status(Status),
     Shell(ShellEvent),
-    Thread { thread_id: String, event: ThreadEvent },
+    Thread {
+        thread_id: String,
+        event: ThreadEvent,
+    },
     /// A fresh projection from an explicit refetch.
     ThreadProjection {
         thread_id: String,
@@ -83,9 +96,14 @@ pub enum Event {
         sequence: Option<u64>,
     },
     /// A stop request was accepted.
-    Stopped { thread_id: String },
+    Stopped {
+        thread_id: String,
+    },
     /// A request failed; `operation` names what the user was doing.
-    Error { operation: String, message: String },
+    Error {
+        operation: String,
+        message: String,
+    },
 }
 
 #[derive(Default)]
@@ -106,12 +124,13 @@ impl Shared {
         }
     }
 
-    pub(crate) fn set_status(&self, state: ConnectionState, url: Option<String>, detail: Option<String>) {
-        self.push(Event::Status(Status {
-            state,
-            url,
-            detail,
-        }));
+    pub(crate) fn set_status(
+        &self,
+        state: ConnectionState,
+        url: Option<String>,
+        detail: Option<String>,
+    ) {
+        self.push(Event::Status(Status { state, url, detail }));
     }
 }
 
@@ -129,13 +148,18 @@ impl Client {
         let actor_shared = shared.clone();
         std::thread::Builder::new()
             .name("t3-client".to_owned())
-            .spawn(move || match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(runtime) => runtime.block_on(actor::run(actor_shared, rx)),
-                Err(error) => {
-                    actor_shared.push(Event::Error {
-                        operation: "network runtime".to_owned(),
-                        message: error.to_string(),
-                    });
+            .spawn(move || {
+                match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime.block_on(actor::run(actor_shared, rx)),
+                    Err(error) => {
+                        actor_shared.push(Event::Error {
+                            operation: "network runtime".to_owned(),
+                            message: error.to_string(),
+                        });
+                    }
                 }
             })
             .expect("spawn the t3-client thread");
@@ -165,8 +189,21 @@ impl Client {
 /// Applies a shell event to a snapshot in place. Returns true when the snapshot changed.
 pub fn apply_shell_event(snapshot: &mut Option<ShellSnapshot>, event: &ShellEvent) -> bool {
     match event {
-        ShellEvent::Snapshot(next) => {
-            *snapshot = Some(next.clone());
+        ShellEvent::Snapshot {
+            snapshot: next,
+            resolved_roots,
+        } => {
+            if resolved_roots.is_empty() {
+                *snapshot = Some(next.clone());
+            } else if let Some(current) = snapshot {
+                // A project-enrichment snapshot names only the projects whose repository
+                // identity changed; it never drops threads.
+                for project in &next.projects {
+                    current.upsert_project(project.clone());
+                }
+            } else {
+                *snapshot = Some(next.clone());
+            }
             true
         }
         ShellEvent::ThreadUpdated { location, thread } => {
@@ -211,5 +248,41 @@ pub fn apply_shell_event(snapshot: &mut Option<ShellSnapshot>, event: &ShellEven
 /// The archive location type is part of the public event vocabulary.
 pub use t3_contracts::ArchiveLocation as ShellLocation;
 
-#[allow(unused)]
-fn _assert_location(_: ArchiveLocation) {}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use t3_contracts::parse_shell_event;
+
+    #[test]
+    fn an_enrichment_snapshot_merges_projects_and_keeps_threads() {
+        let mut snapshot = None;
+        let full = parse_shell_event(&json!({
+            "kind": "snapshot",
+            "snapshot": {
+                "snapshotSequence": 1,
+                "threads": [{"id": "t1", "projectId": "p1", "title": "One"}],
+                "archivedThreads": [],
+                "projects": [{"id": "p1", "title": "Project", "workspaceRoot": "/p"}]
+            }
+        }));
+        apply_shell_event(&mut snapshot, &full);
+        assert_eq!(snapshot.as_ref().unwrap().threads.len(), 1);
+
+        let partial = parse_shell_event(&json!({
+            "kind": "snapshot",
+            "resolvedRepositoryIdentityRoots": ["/p"],
+            "snapshot": {
+                "snapshotSequence": 2,
+                "threads": [],
+                "archivedThreads": [],
+                "projects": [{"id": "p1", "title": "Renamed", "workspaceRoot": "/p"}]
+            }
+        }));
+        apply_shell_event(&mut snapshot, &partial);
+        let snapshot = snapshot.unwrap();
+        assert_eq!(snapshot.threads.len(), 1);
+        assert_eq!(snapshot.projects.len(), 1);
+        assert_eq!(snapshot.projects[0].title, "Renamed");
+    }
+}

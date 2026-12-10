@@ -102,8 +102,12 @@ pub enum Exit {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "_tag")]
 pub enum Cause {
-    Fail { error: Value },
-    Die { defect: Value },
+    Fail {
+        error: Value,
+    },
+    Die {
+        defect: Value,
+    },
     Interrupt {
         #[serde(default, rename = "fiberId")]
         fiber_id: Option<i64>,
@@ -169,7 +173,8 @@ mod tests {
 
     #[test]
     fn a_request_serializes_as_one_json_frame() {
-        let message = ClientMessage::request(7, "orchestration.subscribeShell", serde_json::json!({}));
+        let message =
+            ClientMessage::request(7, "orchestration.subscribeShell", serde_json::json!({}));
         let encoded = serde_json::to_value(&message).unwrap();
         assert_eq!(
             encoded,
@@ -202,7 +207,10 @@ mod tests {
         let ServerMessage::Exit { exit, .. } = exit else {
             panic!("expected an exit");
         };
-        assert_eq!(exit.into_result().unwrap(), serde_json::json!({"sequence": 12}));
+        assert_eq!(
+            exit.into_result().unwrap(),
+            serde_json::json!({"sequence": 12})
+        );
     }
 
     #[test]

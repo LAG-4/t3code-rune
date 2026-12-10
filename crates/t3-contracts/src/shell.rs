@@ -109,7 +109,13 @@ impl ProjectShell {
 /// A decoded shell stream item.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShellEvent {
-    Snapshot(ShellSnapshot),
+    /// A snapshot. `resolved_roots` is non-empty for a project-enrichment snapshot, which
+    /// carries only the projects whose repository identity was resolved; merge those projects
+    /// and keep the current threads.
+    Snapshot {
+        snapshot: ShellSnapshot,
+        resolved_roots: Vec<String>,
+    },
     ThreadUpdated {
         location: ArchiveLocation,
         thread: ThreadShell,
@@ -149,11 +155,29 @@ impl ArchiveLocation {
 pub fn parse_shell_event(value: &Value) -> ShellEvent {
     let kind = value.get("kind").and_then(Value::as_str).unwrap_or("");
     match kind {
-        "snapshot" => value
-            .get("snapshot")
-            .and_then(|snapshot| serde_json::from_value(snapshot.clone()).ok())
-            .map(ShellEvent::Snapshot)
-            .unwrap_or_else(|| ShellEvent::Unknown("snapshot without payload".to_owned())),
+        "snapshot" => {
+            let snapshot = value
+                .get("snapshot")
+                .and_then(|snapshot| serde_json::from_value(snapshot.clone()).ok());
+            let resolved_roots = value
+                .get("resolvedRepositoryIdentityRoots")
+                .and_then(Value::as_array)
+                .map(|roots| {
+                    roots
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            match snapshot {
+                Some(snapshot) => ShellEvent::Snapshot {
+                    snapshot,
+                    resolved_roots,
+                },
+                None => ShellEvent::Unknown("snapshot without payload".to_owned()),
+            }
+        }
         "thread.updated" => {
             let location = value
                 .get("location")
@@ -230,7 +254,11 @@ impl ShellSnapshot {
     }
 
     pub fn upsert_project(&mut self, project: ProjectShell) {
-        match self.projects.iter_mut().find(|existing| existing.id == project.id) {
+        match self
+            .projects
+            .iter_mut()
+            .find(|existing| existing.id == project.id)
+        {
             Some(existing) => *existing = project,
             None => self.projects.push(project),
         }
@@ -248,7 +276,9 @@ impl ShellSnapshot {
     }
 
     pub fn project(&self, project_id: &str) -> Option<&ProjectShell> {
-        self.projects.iter().find(|project| project.id == project_id)
+        self.projects
+            .iter()
+            .find(|project| project.id == project_id)
     }
 }
 

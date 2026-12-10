@@ -2,7 +2,7 @@
 //! the wire is plain JSON, so each command builder returns the exact payload.
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const SUBSCRIBE_SHELL: &str = "orchestration.subscribeShell";
 pub const SUBSCRIBE_THREAD: &str = "orchestration.subscribeThread";

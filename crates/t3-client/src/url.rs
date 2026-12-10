@@ -18,7 +18,9 @@ pub fn socket_url(base: &str) -> Result<String, String> {
     let mut url = url::Url::parse(&with_scheme).map_err(|error| format!("Invalid URL: {error}"))?;
     match url.scheme() {
         "http" => url.set_scheme("ws").map_err(|_| "Invalid URL".to_owned())?,
-        "https" => url.set_scheme("wss").map_err(|_| "Invalid URL".to_owned())?,
+        "https" => url
+            .set_scheme("wss")
+            .map_err(|_| "Invalid URL".to_owned())?,
         "ws" | "wss" => {}
         other => return Err(format!("Unsupported scheme `{other}`")),
     }

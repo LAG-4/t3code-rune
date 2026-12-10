@@ -200,7 +200,12 @@ mod tests {
                 "turnItems": []
             }
         }));
-        let ThreadEvent::Snapshot { sequence, projection, .. } = event else {
+        let ThreadEvent::Snapshot {
+            sequence,
+            projection,
+            ..
+        } = event
+        else {
             panic!("expected a snapshot");
         };
         assert_eq!(sequence, 9);

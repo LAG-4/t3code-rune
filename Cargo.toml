@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/t3-contracts", "crates/t3-client"]
+members = ["crates/t3-contracts", "crates/t3-client", "apps/desktop"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,3 +16,22 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 url = "2"
+
+# Rune vendors patched crates in its repository; apps that build Rune must patch them too.
+# Keep every rev equal to the `rune` rev above.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd" }
+
+# Dependencies compile optimized in dev builds; the UI is drawn every frame.
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+

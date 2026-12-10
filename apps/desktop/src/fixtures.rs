@@ -1,0 +1,195 @@
+//! Synthetic shell and timeline data for `--scene home` / `--scene thread` snapshots, so the UI
+//! can be rendered and reviewed without a live server.
+
+use t3_contracts::{
+    Message, ProjectShell, ShellSnapshot, ThreadInfo, ThreadProjection, ThreadShell,
+};
+
+fn iso(seconds_ago: i64) -> String {
+    (chrono::Utc::now() - chrono::Duration::seconds(seconds_ago)).to_rfc3339()
+}
+
+fn thread(id: &str, project: &str, title: &str, status: &str, seconds_ago: i64) -> ThreadShell {
+    ThreadShell {
+        id: id.to_owned(),
+        project_id: project.to_owned(),
+        title: title.to_owned(),
+        status: status.to_owned(),
+        runtime_mode: "full-access".to_owned(),
+        interaction_mode: "default".to_owned(),
+        created_at: iso(seconds_ago + 600),
+        updated_at: iso(seconds_ago),
+        branch: Some("main".to_owned()),
+        latest_user_message_at: Some(iso(seconds_ago)),
+        ..ThreadShell::default()
+    }
+}
+
+pub fn shell() -> ShellSnapshot {
+    let mut shell = ShellSnapshot {
+        schema_version: 2,
+        snapshot_sequence: 41,
+        threads: vec![
+            thread(
+                "thread-rust-client",
+                "project-rune",
+                "Port T3 Code's desktop client to Rust on Rune",
+                "running",
+                120,
+            ),
+            thread(
+                "thread-terminal",
+                "project-rune",
+                "Ghostty-VT performance on a million-line scrollback",
+                "waiting",
+                1_560,
+            ),
+            thread(
+                "thread-sidebar",
+                "project-t3",
+                "Sidebar keyboard navigation and pinned rows",
+                "idle",
+                10_800,
+            ),
+            thread(
+                "thread-updater",
+                "project-t3",
+                "Windows updater: verify Authenticode before the swap",
+                "failed",
+                86_400,
+            ),
+            thread(
+                "thread-docs",
+                "project-docs",
+                "Document the direct-connection handshake",
+                "idle",
+                259_200,
+            ),
+        ],
+        archived_threads: vec![ThreadShell {
+            archived_at: Some(iso(172_800)),
+            ..thread(
+                "thread-archived",
+                "project-t3",
+                "Investigate WebGPU fallback on older Intel",
+                "idle",
+                172_800,
+            )
+        }],
+        projects: vec![
+            ProjectShell {
+                id: "project-rune".to_owned(),
+                title: "t3code-rune".to_owned(),
+                workspace_root: "/home/dev/t3code-rune".to_owned(),
+                pinned_at: Some(iso(86_400)),
+                created_at: iso(700_000),
+                updated_at: iso(120),
+                ..ProjectShell::default()
+            },
+            ProjectShell {
+                id: "project-t3".to_owned(),
+                title: "T3 Code".to_owned(),
+                workspace_root: "/home/dev/t3code".to_owned(),
+                created_at: iso(9_000_000),
+                updated_at: iso(300),
+                ..ProjectShell::default()
+            },
+            ProjectShell {
+                id: "project-docs".to_owned(),
+                title: "Docs".to_owned(),
+                workspace_root: "/home/dev/t3-docs".to_owned(),
+                created_at: iso(1_000_000),
+                updated_at: iso(259_200),
+                ..ProjectShell::default()
+            },
+        ],
+    };
+    if let Some(updater) = shell
+        .threads
+        .iter_mut()
+        .find(|thread| thread.id == "thread-updater")
+    {
+        updater.last_error = Some(
+            "Authenticode verification failed: the signer does not match the release manifest."
+                .to_owned(),
+        );
+    }
+    shell
+}
+
+fn message(id: &str, role: &str, text: &str, seconds_ago: i64, streaming: bool) -> Message {
+    Message {
+        id: id.to_owned(),
+        thread_id: "thread-rust-client".to_owned(),
+        role: role.to_owned(),
+        text: text.to_owned(),
+        streaming,
+        created_at: iso(seconds_ago + 30),
+        updated_at: iso(seconds_ago),
+        ..Message::default()
+    }
+}
+
+pub fn projection(thread: &ThreadShell) -> ThreadProjection {
+    let messages = vec![
+        message(
+            "message-1",
+            "user",
+            "Port the desktop client to Rust on Rune. Keep T3 Code's server and wire protocol, \
+             but rebuild the client natively: projects and threads, the timeline, the composer, \
+             terminals, diffs, settings — full parity with today's Electron app.",
+            540,
+            false,
+        ),
+        message(
+            "message-2",
+            "assistant",
+            "I started with the part everything else depends on: the connection. T3 Code's server \
+             speaks Effect RPC over a WebSocket — one JSON message per frame, requests carrying a \
+             caller-chosen id, streamed responses arriving as Chunk batches and ending in an Exit. \
+             The Rust client now does the same handshake, authenticates with a bearer token, \
+             subscribes to the shell, and reconnects with backoff.\n\n\
+             What works in this slice:\n\
+             • orchestration.subscribeShell — projects, threads, and live updates\n\
+             • orchestration.subscribeThread — the initial projection for a thread\n\
+             • orchestration.dispatchCommand with message.dispatch — sending a prompt\n\
+             • Acknowledgements, heartbeats, authorization errors, and reconnect\n\n\
+             The sidebar and thread view you are looking at are Rune elements: no DOM, no \
+             Chromium, drawn by the GPU.",
+            480,
+            false,
+        ),
+        message(
+            "message-3",
+            "user",
+            "What is next after the sidebar?",
+            120,
+            false,
+        ),
+        message(
+            "message-4",
+            "assistant",
+            "The thread timeline needs its incremental reducer next: domain events currently \
+             trigger a debounced projection refetch, which keeps the screen correct but costs a \
+             request per burst. Porting the reducer removes that, and unlocks streaming text \
+             deltas so assistant replies appear token by token instead of in whole snapshots.",
+            60,
+            true,
+        ),
+    ];
+    ThreadProjection {
+        thread: ThreadInfo {
+            id: thread.id.clone(),
+            project_id: thread.project_id.clone(),
+            title: thread.title.clone(),
+            runtime_mode: thread.runtime_mode.clone(),
+            interaction_mode: thread.interaction_mode.clone(),
+            created_at: thread.created_at.clone(),
+            updated_at: thread.updated_at.clone(),
+            ..ThreadInfo::default()
+        },
+        messages,
+        updated_at: iso(60),
+        ..ThreadProjection::default()
+    }
+}

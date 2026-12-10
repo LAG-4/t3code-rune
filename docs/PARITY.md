@@ -1,0 +1,64 @@
+# Parity tracker
+
+The goal is feature parity with T3 Code's desktop client (`apps/desktop` + `apps/web` in the T3
+Code repository), with the client written in Rust on Rune. The T3 Code server stays as it is: this
+project is a native client for the same wire protocol.
+
+Status: `done`, `partial`, `planned`. A surface is only `done` when it works against a real
+server, not just a fixture.
+
+## Milestone 1 — a working conversation
+
+| Surface | Status | Notes |
+| --- | --- | --- |
+| Direct connection + bearer auth | done | `Authorization: Bearer`, `/ws` handshake, query parameters |
+| RPC envelope | done | Request/Chunk/Exit/Ack/Interrupt/Ping, authorization failures |
+| Shell subscription | done | Snapshot, thread/project updates, removals, enrichment snapshot |
+| Sidebar | done | Grouped by project, pinned first, live updates |
+| Thread projection | done | Initial `subscribeThread` snapshot + debounced refetch on domain events |
+| Timeline (messages) | partial | User/assistant/system text; no markdown, tool rows, plans, or diffs yet |
+| Composer (send) | done | `message.dispatch`, Enter to send, Shift+Enter newline |
+| Stop a run | done | `thread.stop` |
+| Reconnect | done | Backoff, resubscribe shell and open thread, auth stops retrying |
+
+## Milestone 2 — timeline parity
+
+| Surface | Status | Notes |
+| --- | --- | --- |
+| Domain-event reducer | planned | Removes refetch polling; applies commands/events incrementally |
+| Streaming text deltas | planned | `acceptTextDeltas` + `*.delta` items |
+| Markdown rendering | planned | Code blocks, lists, tables, links |
+| Reasoning + plan artifacts | planned | Collapsible rows |
+| Tool calls / command output | planned | `subscribeCommandOutput`, ANSI terminal output |
+| Permission + question cards | planned | `runtime-request.respond`, pending request summaries |
+| Diffs + checkpoints | planned | `getTurnDiff`, `getFullThreadDiff`, review surfaces |
+| Message actions | planned | Copy, edit, fork, rewind, quote |
+
+## Milestone 3 — workspace parity
+
+| Surface | Status | Notes |
+| --- | --- | --- |
+| New thread | planned | `launchThread`, model + mode pickers, worktree strategy |
+| Projects | planned | Add/remove/rename, colours/icons, scripts, tracked folders |
+| File tree + viewer | planned | `projects.listEntries`, search, write, previews |
+| Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |
+| VCS + pull requests | planned | Status, branch switching, worktrees, PR links |
+| Search | planned | Thread search + project content search |
+| Command palette | planned | Commands, files, sessions |
+| Settings | planned | Server settings, provider auth, appearance, keybindings |
+| Notifications | planned | Running/settled/failed threads, actionable requests |
+| Themes | planned | T3 dark/light, custom themes |
+| i18n | planned | T3's locales and RTL |
+| Mobile surfaces | out of scope | Web + desktop clients only |
+
+## Desktop shell
+
+| Surface | Status | Notes |
+| --- | --- | --- |
+| Native window + resizing | done | Rune window, min size, safe areas |
+| Menus + shortcuts | partial | Escape navigation; native menu planned |
+| Auto-update | planned | Rune has updater primitives; needs T3 release feeds |
+| SSH environments | planned | T3's `@t3tools/ssh` equivalent |
+| Remote / relay / T3 Connect | planned | Pairing, tickets, DPoP, relay protocol |
+| Preview browser | planned | CEF sidecar (Rune browser pane) |
+| Deep links | planned | `t3code://` activation |
