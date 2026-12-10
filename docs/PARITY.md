@@ -27,7 +27,7 @@ server, not just a fixture.
 | --- | --- | --- |
 | Domain-event reducer | partial | `message.updated` upserts; turn items, plans, runs, and requests still unapplied |
 | Streaming text deltas | partial | `text-delta` on `message` targets (UTF-16 offsets, `done`); turn-item and plan targets pending |
-| Markdown rendering | planned | Code blocks, lists, tables, links |
+| Markdown rendering | done | `rune-kit` Markdown: headings, lists, tables, links, syntax-highlighted fences |
 | Reasoning + plan artifacts | planned | Collapsible rows |
 | Tool calls / command output | planned | `subscribeCommandOutput`, ANSI terminal output |
 | Permission + question cards | planned | `runtime-request.respond`, pending request summaries |

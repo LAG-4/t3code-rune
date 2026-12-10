@@ -1,6 +1,7 @@
 //! The Rune surface: connect card, sidebar, home, thread timeline, and composer.
 
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, row, text, text_input};
+use rune_kit::{Kit, Markdown, MarkdownStyle};
 use t3_contracts::{Message, ProjectShell, ThreadShell};
 
 use crate::app::{App, connection_label, relative_time, server_label};
@@ -785,23 +786,16 @@ fn message_view(message: &Message, p: &Palette) -> El {
                     ),
             )
     } else if message.is_assistant() {
-        let mut text_block = text(if message.text.trim().is_empty() {
-            "Thinking…".to_owned()
+        let text_block = if message.text.trim().is_empty() {
+            text("Thinking…")
+                .font(body_font())
+                .color(p.text_faint)
+                .w_full()
+                .wrap()
         } else {
-            message.text.clone()
-        })
-        .font(body_font())
-        .color(if message.text.trim().is_empty() {
-            p.text_faint
-        } else {
-            p.text
-        })
-        .w_full()
-        .wrap();
-        if message.streaming {
-            text_block = text_block.w_full();
-        }
-        let mut col_body = col()
+            markdown_message(&message.text, message.streaming, p)
+        };
+        col()
             .key(format!("message-{}", message.id))
             .w_full()
             .gap(6.0)
@@ -826,15 +820,7 @@ fn message_view(message: &Message, p: &Palette) -> El {
                         el().size(0.0, 0.0)
                     }),
             )
-            .child(text_block);
-        if message.streaming {
-            col_body = col_body.child(
-                text("streaming")
-                    .font(font(10.5, 500.0))
-                    .color(p.text_faint),
-            );
-        }
-        col_body
+            .child(text_block)
     } else {
         col()
             .key(format!("message-{}", message.id))
@@ -927,6 +913,30 @@ fn composer(app: &App, p: &Palette) -> El {
         .gap(8.0)
         .child(row().w_full().gap(8.0).items_end().child(input).child(send))
         .child(row().w_full().gap(8.0).child(detail))
+}
+
+
+fn markdown_message(source: &str, streaming: bool, p: &Palette) -> El {
+    let kit = Kit::neutral(!p.dark);
+    let style = MarkdownStyle::neutral(!p.dark)
+        .text(p.text)
+        .muted(p.text_dim)
+        .link(p.text)
+        .inline_code_bg(p.selected)
+        .inline_code_text(p.text)
+        .code_block(p.bg, p.border)
+        .code_block_text(p.text)
+        .quote(p.border, 2.0, 12.0, p.text_dim)
+        .rule(p.border)
+        .body_font(body_font())
+        .heading_font(1, font(20.0, 650.0))
+        .heading_font(2, font(17.0, 650.0))
+        .heading_font(3, font(15.0, 600.0));
+    Markdown::new(source.to_owned())
+        .style(style)
+        .streaming(streaming)
+        .build(&kit)
+        .w_full()
 }
 
 fn one_line(text: &str, max: usize) -> String {

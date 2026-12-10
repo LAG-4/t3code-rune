@@ -20,7 +20,8 @@ Early, but alive against a real server:
 - [x] Composer (`orchestration.dispatchCommand`, `message.dispatch`)
 - [x] Stop a run, reconnect with backoff
 - [x] Incremental timeline reducer (`message.updated`) and message text deltas
-- [ ] Turn items, reasoning, plans, markdown, tool rows, permissions, diffs, terminals, files, settings
+- [x] Markdown with syntax-highlighted code blocks (rune-kit)
+- [ ] Turn items, reasoning, plans, tool rows, permissions, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
 

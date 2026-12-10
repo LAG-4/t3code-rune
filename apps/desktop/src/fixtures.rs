@@ -149,13 +149,17 @@ pub fn projection(thread: &ThreadShell) -> ThreadProjection {
              caller-chosen id, streamed responses arriving as Chunk batches and ending in an Exit. \
              The Rust client now does the same handshake, authenticates with a bearer token, \
              subscribes to the shell, and reconnects with backoff.\n\n\
-             What works in this slice:\n\
-             • orchestration.subscribeShell — projects, threads, and live updates\n\
-             • orchestration.subscribeThread — the initial projection for a thread\n\
-             • orchestration.dispatchCommand with message.dispatch — sending a prompt\n\
-             • Acknowledgements, heartbeats, authorization errors, and reconnect\n\n\
+             **What works in this slice**\n\n\
+             - `orchestration.subscribeShell` — projects, threads, and live updates\n\
+             - `orchestration.subscribeThread` — the initial projection for a thread\n\
+             - `orchestration.dispatchCommand` with `message.dispatch` — sending a prompt\n\
+             - Acknowledgements, heartbeats, authorization errors, and reconnect\n\n\
              The sidebar and thread view you are looking at are Rune elements: no DOM, no \
-             Chromium, drawn by the GPU.",
+             Chromium, drawn by the GPU.\n\n\
+             ```rust\n\
+             let client = t3_client::Client::start();\n\
+             client.send(Command::Connect { base_url, token });\n\
+             ```",
             480,
             false,
         ),
