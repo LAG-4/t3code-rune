@@ -312,7 +312,7 @@ fn connect_screen(app: &App, p: &Palette) -> El {
                     .gap(8.0)
                     .center_y()
                     .child(dot(p.success, 7.0))
-                    .child(text("T3 Code").font(font(22.0, 650.0)).color(p.text))
+                    .child(text("Rune Client").font(font(22.0, 650.0)).color(p.text))
                     .child(el().grow(1.0))
                     .child(if app.shell.is_some() {
                         action("Back", p, |s: &mut App| s.show_connect = false)
@@ -430,7 +430,7 @@ fn sidebar(app: &App, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(dot(status_color_of(app, p), 7.0))
-        .child(text("T3 Code").font(font(13.0, 650.0)).color(p.text))
+        .child(text("Rune Client").font(font(13.0, 650.0)).color(p.text))
         .child(el().grow(1.0))
         .child(action("⌘K", p, |s: &mut App| s.open_palette()))
         .child(action("Server", p, |s: &mut App| s.show_connect = true));
@@ -825,7 +825,7 @@ fn home(app: &App, p: &Palette) -> El {
             .key("home-hero")
             .w_full()
             .gap(6.0)
-            .child(text("T3 Code").font(font(28.0, 680.0)).color(p.text))
+            .child(text("Rune Client").font(font(28.0, 680.0)).color(p.text))
             .child(
                 text(format!(
                     "Native Rust client · {project_count} projects · {thread_count} active threads"
@@ -1789,7 +1789,7 @@ fn message_view(message: &Message, p: &Palette) -> El {
         };
         col()
             .key(format!("message-{}", message.id))
-            .label("T3 Code")
+            .label("Assistant")
             .w_full()
             .px(4.0)
             .py(2.0)

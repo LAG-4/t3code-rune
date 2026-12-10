@@ -128,7 +128,7 @@ fn main() {
             }),
             ("palette", |s: &mut App| s.scene_palette()),
         ],
-        ..AppSpec::new("T3 Code", (1280.0, 840.0), App::new, ui::view)
+        ..AppSpec::new("Rune Client", (1280.0, 840.0), App::new, ui::view)
     })
     .on_key_capture(|app, event, tx| {
         if app.model_picker.is_some() {
