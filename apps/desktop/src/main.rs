@@ -47,6 +47,7 @@ fn main() {
             ("add-project", |s: &mut App| s.scene_add_project()),
             ("thread", |s: &mut App| s.scene_thread()),
             ("thread-menu", |s: &mut App| s.scene_thread_menu()),
+            ("thread-diff", |s: &mut App| s.scene_thread_diff()),
         ],
         ..AppSpec::new("T3 Code", (1280.0, 840.0), App::new, ui::view)
     });

@@ -86,6 +86,11 @@ pub enum Command {
         thread_id: String,
         archived: bool,
     },
+    /// Load a thread's cumulative diff through `to_turn_count`.
+    LoadThreadDiff {
+        thread_id: String,
+        to_turn_count: u64,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -158,6 +163,11 @@ pub enum Event {
     /// A thread action was accepted.
     ThreadAction {
         message: String,
+    },
+    /// A thread's cumulative diff.
+    ThreadDiff {
+        thread_id: String,
+        diff: t3_contracts::ThreadDiff,
     },
     /// A stop request was accepted.
     Stopped {

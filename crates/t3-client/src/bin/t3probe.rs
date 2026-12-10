@@ -200,6 +200,9 @@ fn main() {
                     println!("search {query:?}: {} match(es)", results.matches.len())
                 }
                 Event::ThreadAction { message } => println!("{message}"),
+                Event::ThreadDiff { thread_id, diff } => {
+                    println!("diff for {thread_id}: {} patch(es)", diff.patches().len())
+                }
                 Event::Error { operation, message } => {
                     eprintln!("[error] {operation}: {message}");
                 }

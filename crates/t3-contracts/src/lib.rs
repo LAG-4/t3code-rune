@@ -5,6 +5,7 @@
 //! `Exit`, and every chunk is acknowledged so the server's output window keeps moving.
 
 pub mod command;
+pub mod diff;
 pub mod rpc;
 pub mod search;
 pub mod server;
@@ -12,6 +13,7 @@ pub mod shell;
 pub mod thread;
 
 pub use command::*;
+pub use diff::*;
 pub use rpc::*;
 pub use search::*;
 pub use server::*;

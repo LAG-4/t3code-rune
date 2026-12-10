@@ -3,7 +3,7 @@
 
 use t3_contracts::{
     ApprovalOption, Message, ProjectShell, Provider, ProviderAuth, ProviderModel, QuestionOption,
-    ShellSnapshot, ThreadInfo, ThreadProjection, ThreadShell, TurnItem, UserQuestion,
+    ShellSnapshot, ThreadDiff, ThreadInfo, ThreadProjection, ThreadShell, TurnItem, UserQuestion,
 };
 
 fn iso(seconds_ago: i64) -> String {
@@ -392,4 +392,40 @@ pub fn providers() -> Vec<Provider> {
         ),
         provider("cursor", "Cursor", "unauthenticated", &[]),
     ]
+}
+
+pub fn diff() -> ThreadDiff {
+    ThreadDiff {
+        thread_id: "thread-rust-client".to_owned(),
+        from_turn_count: 0,
+        to_turn_count: 2,
+        diff: "\
+diff --git a/apps/desktop/src/ui.rs b/apps/desktop/src/ui.rs
+index 4f2a111..9a3c222 100644
+--- a/apps/desktop/src/ui.rs
++++ b/apps/desktop/src/ui.rs
+@@ -12,6 +12,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+     let p = palette(cx.system_dark());
+     let [top, right, bottom, left] = cx.safe_area();
++    if app.diff_open {
++        return thread_view(app, &p);
++    }
+     let root = col().w_full().h_full().fill(p.bg);
+     if app.show_connect || app.shell.is_none() {
+         root.child(connect_screen(app, &p))
+diff --git a/crates/t3-client/src/actor.rs b/crates/t3-client/src/actor.rs
+index 1111111..2222222 100644
+--- a/crates/t3-client/src/actor.rs
++++ b/crates/t3-client/src/actor.rs
+@@ -1,4 +1,4 @@
+-//! The network actor: one socket at a time.
++//! The network actor: one socket at a time, typed subscriptions, and recovery.
+ 
+ use crate::connect::{ConnectError, Ws, connect};
+-use crate::{Command, ConnectionState, Event, Shared};
++use crate::{Command, ConnectionState, Event, Shared};
+"
+        .to_owned(),
+        repositories: Vec::new(),
+    }
 }

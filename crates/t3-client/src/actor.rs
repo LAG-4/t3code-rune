@@ -64,6 +64,9 @@ enum Pending {
     ThreadAction {
         message: String,
     },
+    ThreadDiff {
+        thread_id: String,
+    },
 }
 
 #[derive(Clone)]
@@ -307,6 +310,19 @@ impl Actor {
                         } else {
                             "Unarchived the thread".to_owned()
                         },
+                    },
+                )
+                .await;
+            }
+            Command::LoadThreadDiff {
+                thread_id,
+                to_turn_count,
+            } => {
+                self.request(
+                    t3_contracts::GET_FULL_THREAD_DIFF,
+                    json!({ "threadId": thread_id, "toTurnCount": to_turn_count }),
+                    Pending::ThreadDiff {
+                        thread_id: thread_id.clone(),
                     },
                 )
                 .await;
@@ -618,6 +634,21 @@ impl Actor {
                         Ok(_) => self.shared.push(Event::Responded { request_id }),
                         Err(message) => self.shared.push(Event::Error {
                             operation: "respond".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::ThreadDiff { thread_id } => match exit.into_result() {
+                        Ok(value) => {
+                            match serde_json::from_value::<t3_contracts::ThreadDiff>(value) {
+                                Ok(diff) => self.shared.push(Event::ThreadDiff { thread_id, diff }),
+                                Err(error) => self.shared.push(Event::Error {
+                                    operation: "diff".to_owned(),
+                                    message: format!("Could not decode the diff: {error}"),
+                                }),
+                            }
+                        }
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "diff".to_owned(),
                             message,
                         }),
                     },

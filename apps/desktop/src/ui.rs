@@ -1245,18 +1245,176 @@ fn new_thread_view(app: &App, form: &NewThreadForm, p: &Palette) -> El {
 
 fn thread_view(app: &App, p: &Palette) -> El {
     let thread = app.selected_thread().cloned();
-    col()
+    let main = col()
         .key("thread-view")
         .w_full()
         .h_full()
         .min_h(0.0)
         .grow(1.0)
+        .shrink()
         .child(thread_header(app, thread.as_ref(), p))
         .child(timeline(app, p))
-        .child(composer(app, p))
+        .child(composer(app, p));
+    if app.diff_open {
+        row()
+            .w_full()
+            .h_full()
+            .child(main)
+            .child(diff_panel(app, p))
+    } else {
+        main
+    }
 }
 
-fn thread_header(_app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
+fn diff_panel(app: &App, p: &Palette) -> El {
+    let mut list = col().w_full().gap(2.0).px(10.0).py(10.0);
+    if app.diff_loading {
+        list = list.child(
+            text("Loading changes…")
+                .font(font(11.5, 400.0))
+                .color(p.text_faint),
+        );
+    } else if let Some(error) = &app.diff_error {
+        list = list.child(
+            text(error.clone())
+                .font(font(11.0, 400.0))
+                .color(p.danger)
+                .w_full()
+                .wrap(),
+        );
+    } else if let Some(diff) = &app.diff {
+        if diff.is_empty() {
+            list = list.child(
+                text("No changes in this thread yet.")
+                    .font(font(11.5, 400.0))
+                    .color(p.text_faint)
+                    .w_full()
+                    .wrap(),
+            );
+        } else {
+            for (repository, patch) in diff.patches() {
+                if !repository.is_empty() {
+                    list = list.child(
+                        text(repository.to_uppercase())
+                            .font(font(10.0, 650.0).tracking(0.5))
+                            .color(p.text_faint)
+                            .pt(6.0),
+                    );
+                }
+                for file in t3_contracts::parse_diff(patch) {
+                    list = list.child(diff_file_header(&file, p));
+                    let total = file.lines.len();
+                    for line in file.lines.iter().take(300) {
+                        list = list.child(diff_line(line, p));
+                    }
+                    if total > 300 {
+                        list = list.child(
+                            text(format!("… {} more lines", total - 300))
+                                .font(font(10.0, 400.0))
+                                .color(p.text_faint)
+                                .px(10.0)
+                                .py(4.0),
+                        );
+                    }
+                }
+            }
+        }
+    } else {
+        list = list.child(
+            text("Open again to load changes.")
+                .font(font(11.5, 400.0))
+                .color(p.text_faint),
+        );
+    }
+    col()
+        .key("diff-panel")
+        .w(500.0)
+        .h_full()
+        .shrink_by(0.0)
+        .fill(p.sidebar)
+        .border_sides([0.0, 1.0, 0.0, 0.0], p.border)
+        .child(
+            row()
+                .w_full()
+                .h(56.0)
+                .shrink_by(0.0)
+                .px(14.0)
+                .gap(8.0)
+                .center_y()
+                .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+                .child(
+                    text("Changes")
+                        .font(font(13.0, 600.0))
+                        .color(p.text)
+                        .grow(1.0),
+                )
+                .child(action("Refresh", p, |s: &mut App| s.refresh_diff()))
+                .child(action("Close", p, |s: &mut App| s.diff_open = false)),
+        )
+        .child(
+            col()
+                .key("diff-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .scroll_edge_fade(16.0)
+                .child(list),
+        )
+}
+
+fn diff_file_header(file: &t3_contracts::DiffFile, p: &Palette) -> El {
+    let path = if file.path.is_empty() {
+        "(diff)".to_owned()
+    } else {
+        file.path.clone()
+    };
+    row()
+        .w_full()
+        .h(30.0)
+        .px(4.0)
+        .gap(8.0)
+        .center_y()
+        .child(
+            text(path)
+                .font(font(11.0, 550.0).mono())
+                .color(p.text)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(
+            text(format!("+{}", file.additions))
+                .font(font(10.0, 500.0).mono())
+                .color(p.success),
+        )
+        .child(
+            text(format!("-{}", file.deletions))
+                .font(font(10.0, 500.0).mono())
+                .color(p.danger),
+        )
+}
+
+fn diff_line(line: &t3_contracts::DiffLine, p: &Palette) -> El {
+    use t3_contracts::DiffLineKind;
+    let (fg, bg) = match line.kind {
+        DiffLineKind::Addition => (p.success, p.success.alpha(0.06)),
+        DiffLineKind::Deletion => (p.danger, p.danger.alpha(0.06)),
+        DiffLineKind::Hunk => (p.text_dim, p.selected),
+        DiffLineKind::Header | DiffLineKind::Meta => (p.text_faint, Color::TRANSPARENT),
+        DiffLineKind::Context => (p.text_dim, Color::TRANSPARENT),
+    };
+    row().w_full().px(6.0).py(1.0).fill(bg).child(
+        text(line.text.clone())
+            .font(font(10.0, 400.0).mono())
+            .color(fg)
+            .w_full()
+            .truncate(),
+    )
+}
+
+fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
     let title = thread
         .map(|thread| thread.display_title().to_owned())
         .unwrap_or_else(|| "Thread".to_owned());
@@ -1314,6 +1472,15 @@ fn thread_header(_app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
                 .on_press(|s: &mut App| s.stop_thread()),
         );
     }
+    header = header.child(action(
+        if app.diff_open {
+            "Hide changes"
+        } else {
+            "Changes"
+        },
+        p,
+        |s: &mut App| s.toggle_diff(),
+    ));
     header = header.child(
         el().role("button")
             .label("Thread actions")

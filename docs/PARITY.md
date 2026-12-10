@@ -31,7 +31,7 @@ server, not just a fixture.
 | Reasoning + plan artifacts | planned | Collapsible rows |
 | Tool calls / command output | partial | Turn-item rows with collapsible output; live streaming output via `subscribeCommandOutput` pending |
 | Permission + question cards | partial | Approvals and option-based questions answered via `runtime-request.respond`; approvals verified live, custom question answers pending |
-| Diffs + checkpoints | planned | `getTurnDiff`, `getFullThreadDiff`, review surfaces |
+| Diffs + checkpoints | partial | Full-thread diff panel (`getFullThreadDiff`) with parsed file hunks; per-turn ranges, comments, and rollback pending |
 | Message actions | planned | Copy, edit, fork, rewind, quote |
 
 ## Milestone 3 — workspace parity

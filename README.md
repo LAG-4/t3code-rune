@@ -28,6 +28,7 @@ Early, but alive against a real server:
 - [x] Permission approvals answered from the timeline (verified live)
 - [x] Add existing folders as projects (`projects.mutate`)
 - [x] Sidebar thread search with snippets (`orchestration.searchThreads`)
+- [x] Changes panel with a parsed, syntax-colored full-thread diff
 - [ ] Question cards, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.

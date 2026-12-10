@@ -57,6 +57,10 @@ pub struct App {
     pub searching: bool,
     pub thread_menu: bool,
     pub notice_error: bool,
+    pub diff_open: bool,
+    pub diff_loading: bool,
+    pub diff: Option<t3_contracts::ThreadDiff>,
+    pub diff_error: Option<String>,
 }
 
 impl App {
@@ -101,6 +105,10 @@ impl App {
             searching: false,
             thread_menu: false,
             notice_error: false,
+            diff_open: false,
+            diff_loading: false,
+            diff: None,
+            diff_error: None,
         }
     }
 
@@ -224,6 +232,13 @@ impl App {
                 self.new_thread = None;
                 self.open_thread(&thread_id);
             }
+            Event::ThreadDiff { thread_id, diff } => {
+                if self.selected.as_deref() == Some(thread_id.as_str()) {
+                    self.diff = Some(diff);
+                    self.diff_loading = false;
+                    self.diff_error = None;
+                }
+            }
             Event::ThreadAction { message } => {
                 self.thread_menu = false;
                 self.notice = Some(message);
@@ -249,6 +264,11 @@ impl App {
                 self.notice_error = false;
             }
             Event::Error { operation, message } => {
+                if operation == "diff" {
+                    self.diff_loading = false;
+                    self.diff_error = Some(message);
+                    return;
+                }
                 if operation == "search" {
                     self.searching = false;
                     self.notice = Some(message);
@@ -319,6 +339,10 @@ impl App {
         if self.selected.as_deref() == Some(thread_id) {
             return;
         }
+        self.diff_open = false;
+        self.diff = None;
+        self.diff_loading = false;
+        self.diff_error = None;
         self.selected = Some(thread_id.to_owned());
         self.projection = None;
         self.loading_thread = true;
@@ -337,6 +361,48 @@ impl App {
         }
         self.searching = true;
         self.client.send(Command::SearchThreads { query });
+    }
+
+    pub fn toggle_diff(&mut self) {
+        if self.diff_open {
+            self.diff_open = false;
+            return;
+        }
+        self.diff_open = true;
+        self.diff = None;
+        self.diff_error = None;
+        self.load_diff();
+    }
+
+    pub fn refresh_diff(&mut self) {
+        if !self.diff_open {
+            return;
+        }
+        self.diff = None;
+        self.diff_error = None;
+        self.load_diff();
+    }
+
+    fn load_diff(&mut self) {
+        let Some(thread_id) = self.selected.clone() else {
+            return;
+        };
+        let turns = self
+            .projection
+            .as_ref()
+            .map(|projection| projection.runs.len() as u64)
+            .unwrap_or(0);
+        if turns == 0 {
+            self.diff = Some(t3_contracts::ThreadDiff::default());
+            self.diff_loading = false;
+            return;
+        }
+        self.diff_loading = true;
+        self.diff_error = None;
+        self.client.send(Command::LoadThreadDiff {
+            thread_id,
+            to_turn_count: turns,
+        });
     }
 
     pub fn close_thread_menu(&mut self) {
@@ -645,6 +711,10 @@ impl App {
 
     pub fn go_home(&mut self) {
         self.thread_menu = false;
+        self.diff_open = false;
+        self.diff_loading = false;
+        self.diff = None;
+        self.diff_error = None;
         self.selected = None;
         self.projection = None;
         self.loading_thread = false;
@@ -702,6 +772,13 @@ impl App {
         self.scene_home();
         self.providers = fixtures::providers();
         self.start_new_thread();
+    }
+
+    pub fn scene_thread_diff(&mut self) {
+        self.scene_thread();
+        self.diff_open = true;
+        self.diff = Some(fixtures::diff());
+        self.diff_loading = false;
     }
 
     pub fn scene_thread_menu(&mut self) {
