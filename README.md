@@ -8,11 +8,13 @@ client written from scratch in Rust. The server stays on Node; this repository i
 
 ![T3 Code Rune thread view](docs/assets/thread.png)
 
-![New thread with provider and model picker](docs/assets/new-thread.png)
+![Native model picker with reasoning and speed controls](docs/assets/model-picker.png)
 
 ## Status
 
-Early, but alive against a real server:
+Partial port. The transport and original conversation features have been exercised against a real server. The latest picker controls have native scripted UI coverage; their server writes still need an end-to-end pass. Full desktop feature and visual parity is not complete.
+
+Implemented so far:
 
 - [x] Effect RPC wire protocol (JSON frames over WebSocket)
 - [x] Bearer-token connection to a direct server
@@ -24,6 +26,8 @@ Early, but alive against a real server:
 - [x] Incremental timeline reducer (`message.updated`) and message text deltas
 - [x] Markdown with syntax-highlighted code blocks (rune-kit)
 - [x] New threads: provider/model picker (`server.getConfig`), `launchThread`, first message
+- [x] Native picker composition: provider rail, model search, reasoning/options column, speed and permissions footer
+- [x] Server-backed model selections, option preservation, and favorite updates
 - [x] Turn items: reasoning, command rows, file changes, notices, plans, subagents
 - [x] Permission approvals answered from the timeline (verified live)
 - [x] Add existing folders as projects (`projects.mutate`)

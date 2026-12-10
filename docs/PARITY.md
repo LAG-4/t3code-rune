@@ -14,7 +14,7 @@ server, not just a fixture.
 | Direct connection + bearer auth | done | `Authorization: Bearer`, `/ws` handshake, query parameters |
 | RPC envelope | done | Request/Chunk/Exit/Ack/Interrupt/Ping, authorization failures |
 | Shell subscription | done | Snapshot, thread/project updates, removals, enrichment snapshot |
-| Sidebar | done | Grouped by project (including empty ones), pinned first, live updates, per-project new thread |
+| Sidebar | partial | Grouped by project (including empty ones), pinned first, live updates, per-project new thread; native sizing, search row, and folder collapse now follow the web. Footer, scope menus, drag/reorder and resize remain |
 | Thread projection | done | Initial `subscribeThread` snapshot + debounced refetch on domain events |
 | Timeline | partial | Messages and turn-item rows: reasoning, commands/output, file changes, errors, notices, plans, subagents; diffs and full bodies pending |
 | Composer (send) | done | `message.dispatch`, Enter to send, Shift+Enter newline |
@@ -39,7 +39,7 @@ server, not just a fixture.
 | Surface | Status | Notes |
 | --- | --- | --- |
 | New thread | partial | `launchThread` with project, provider/model, first message; root checkout only, no worktree/modifier options yet |
-| Provider catalog | partial | `server.getConfig` providers/models and auth status for the picker |
+| Provider catalog | partial | Native three-column picker: provider rail, search, favorites, reasoning, model-specific options, speed and permissions. Descriptors and capability profiles come from the server; selections preserve options. Scripted native UI coverage; latest mutations await live-server verification. Native provider setup, custom instance icon badges, sub-provider groups and several keyboard details remain. Add provider currently opens the server settings page. |
 | Projects | partial | Add an existing folder (title defaults to its name); remove/rename, icons, scripts, tracked folders pending |
 | File tree + viewer | planned | `projects.listEntries`, search, write, previews |
 | Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |
