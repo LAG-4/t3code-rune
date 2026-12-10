@@ -392,6 +392,12 @@ impl App {
             .as_ref()
             .map(|projection| projection.runs.len() as u64)
             .unwrap_or(0);
+        if std::env::var_os("T3_DEBUG").is_some() {
+            eprintln!(
+                "[t3-app] diff thread={thread_id} turns={turns} projection={}",
+                self.projection.is_some()
+            );
+        }
         if turns == 0 {
             self.diff = Some(t3_contracts::ThreadDiff::default());
             self.diff_loading = false;

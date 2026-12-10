@@ -1425,7 +1425,7 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
     let branch = thread
         .and_then(|thread| thread.branch.clone())
         .filter(|branch| !branch.is_empty());
-    let mut meta = row().gap(8.0).center_y().shrink_by(0.0);
+    let mut meta = row().key("thread-meta").gap(8.0).center_y().shrink_by(0.0);
     meta = meta.child(dot(status_color(&status, p), 6.0)).child(
         text(status_label(&status))
             .font(font(11.0, 500.0))
@@ -1448,9 +1448,10 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
         .gap(10.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .child(action("‹", p, |s: &mut App| s.go_home()))
+        .child(action("‹", p, |s: &mut App| s.go_home()).key("thread-back"))
         .child(
             text(title)
+                .key("thread-title")
                 .font(font(13.0, 600.0))
                 .color(p.text)
                 .grow(1.0)
@@ -1459,7 +1460,8 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
         .child(meta);
     if busy {
         header = header.child(
-            el().role("button")
+            el().key("stop")
+                .role("button")
                 .label("Stop the run")
                 .h(26.0)
                 .px(10.0)
@@ -1472,17 +1474,21 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
                 .on_press(|s: &mut App| s.stop_thread()),
         );
     }
-    header = header.child(action(
-        if app.diff_open {
-            "Hide changes"
-        } else {
-            "Changes"
-        },
-        p,
-        |s: &mut App| s.toggle_diff(),
-    ));
     header = header.child(
-        el().role("button")
+        action(
+            if app.diff_open {
+                "Hide changes"
+            } else {
+                "Changes"
+            },
+            p,
+            |s: &mut App| s.toggle_diff(),
+        )
+        .key("toggle-diff"),
+    );
+    header = header.child(
+        el().key("thread-menu")
+            .role("button")
             .label("Thread actions")
             .size(26.0, 26.0)
             .center()
