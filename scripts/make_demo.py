@@ -33,7 +33,7 @@ def main():
         source = work / "native.mp4"
         subprocess.run([str(args.binary.resolve()), "--scene", "launch-demo", "--script", str(ROOT / "scripts/demo-input.json"),
                         "--video", str(source), "--duration", "20", "--fps", "30", "--size", "1600x800",
-                        "--scale", "1", "--theme", "dark", "--pointer"], check=True)
+                        "--scale", "1", "--theme", "dark", "--pointer"], check=True, timeout=300)
         if not source.exists():
             raise RuntimeError("Capture requires cargo build --release -p t3code-rune --features capture")
         # Only the framing/captions are composited. Every app pixel comes from Rune.
@@ -49,21 +49,24 @@ def main():
         outro = Image.new("RGB", (1920, 1080), "#08090b")
         d = ImageDraw.Draw(outro)
         d.rounded_rectangle((874, 240, 1046, 244), radius=2, fill="#346bf1")
-        centered(d, 315, "T3 Code Rune", 88, "#f1f3f7", True)
+        centered(d, 315, "Rune Client", 88, "#f1f3f7", True)
         centered(d, 445, "Rust client. Familiar workflow.", 46, "#a3a3a3")
         centered(d, 565, "Unofficial developer preview · Feature parity in progress", 28, "#8e8e93")
         centered(d, 690, "github.com/LAG-4/t3code-rune", 34, "#6e9bfb")
         outro.save(args.out / "outro.png")
         inputs = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-i", str(source)]
         for filename in ["header.png", "caption-0.png", "caption-1.png", "caption-2.png"]:
-            inputs.extend(["-loop", "1", "-framerate", "30", "-i", str(work / filename)])
-        inputs.extend(["-loop", "1", "-framerate", "30", "-i", str(args.out / "outro.png")])
+            inputs.extend(["-loop", "1", "-framerate", "30", "-t", "20", "-i", str(work / filename)])
+        inputs.extend(["-loop", "1", "-framerate", "30", "-t", "3", "-i", str(args.out / "outro.png")])
         filters = (
-            "[0:v]split=2[wide][detail];"
+            "[0:v]split=3[wide][detail][diffdetail];"
             "[wide]scale=1792:896,pad=1920:1080:64:54:color=0x08090b[base];"
             "[detail]crop=1000:500:340:290,scale=1792:896,pad=1920:1080:64:54:color=0x08090b,"
             "format=yuva420p,fade=t=in:st=2.3:d=0.3:alpha=1,fade=t=out:st=9.2:d=0.3:alpha=1[zoom];"
-            "[base][zoom]overlay=0:0[framed];"
+            "[base][zoom]overlay=0:0[zoomed];"
+            "[diffdetail]crop=1000:500:600:0,scale=1792:896,pad=1920:1080:64:54:color=0x08090b,"
+            "format=yuva420p,fade=t=in:st=12.7:d=0.3:alpha=1,fade=t=out:st=19.4:d=0.3:alpha=1[diffzoom];"
+            "[zoomed][diffzoom]overlay=0:0[framed];"
             "[framed][1:v]overlay=0:0[h];"
             "[h][2:v]overlay=0:0:enable='between(t,0,2.2)'[c0];"
             "[c0][3:v]overlay=0:0:enable='between(t,2.5,9.5)'[c1];"
@@ -71,9 +74,9 @@ def main():
             "[5:v]trim=duration=3,setpts=PTS-STARTPTS,format=yuv420p[end];"
             "[main][end]concat=n=2:v=1:a=0[out]"
         )
-        subprocess.run(inputs + ["-filter_complex", filters, "-map", "[out]", "-t", "23", "-r", "30",
+        subprocess.run(inputs + ["-filter_complex_threads", "2", "-filter_complex", filters, "-map", "[out]", "-t", "23", "-r", "30",
                                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-                                "-movflags", "+faststart", str(args.out / "demo.mp4")], check=True)
+                                "-threads", "4", "-movflags", "+faststart", str(args.out / "demo.mp4")], check=True, timeout=120)
         subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "9", "-i", str(args.out / "demo.mp4"),
                         "-frames:v", "1", str(args.out / "demo-poster.png")], check=True)
         frames = []

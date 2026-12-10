@@ -1,0 +1,67 @@
+{
+  "recorded_at": "2026-12-10T16:20:22.107496+00:00",
+  "binary_sha256": "56e35e5988cd79d97ecbf9be50e53b3785d0f72cb9531fcabc9622b858d69c29",
+  "input_script_sha256": "3ad07d3577eaeadbe66cfdd2ebcbf2bbb52ff8e48a05568d0baf927519cdf448",
+  "viewport": [
+    1280,
+    840
+  ],
+  "scale": 1,
+  "build": "optimized release with capture feature",
+  "code_worktree_clean": true,
+  "source_commit": "d48ae6aba3b0f8de2ac172f702fdff94cabe0f7f",
+  "notes": [
+    "1200 forced frames at a virtual 60 Hz clock; no real-time FPS claim.",
+    "Animated-frame CPU preparation only, not GPU completion or input-to-photon latency.",
+    "Scene and model choices are local fixtures; there are no provider/network calls.",
+    "Per-run percentile summaries are kept; reported aggregate is their median, not a pooled frame percentile."
+  ],
+  "summary": {
+    "animated_frame_cpu_p50_ms": 0.805,
+    "animated_frame_cpu_p95_ms": 1.824
+  },
+  "samples": [
+    {
+      "run": 0,
+      "warmup": true,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.845,
+      "animated_frame_cpu_p95_ms": 1.717
+    },
+    {
+      "run": 1,
+      "warmup": false,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.805,
+      "animated_frame_cpu_p95_ms": 1.247
+    },
+    {
+      "run": 2,
+      "warmup": false,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.793,
+      "animated_frame_cpu_p95_ms": 1.962
+    },
+    {
+      "run": 3,
+      "warmup": false,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.818,
+      "animated_frame_cpu_p95_ms": 2.169
+    },
+    {
+      "run": 4,
+      "warmup": false,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.78,
+      "animated_frame_cpu_p95_ms": 1.497
+    },
+    {
+      "run": 5,
+      "warmup": false,
+      "animated_frames": 243,
+      "animated_frame_cpu_p50_ms": 0.841,
+      "animated_frame_cpu_p95_ms": 1.824
+    }
+  ]
+}

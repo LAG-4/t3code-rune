@@ -16,7 +16,7 @@ server, not just a fixture.
 | Shell subscription | done | Snapshot, thread/project updates, removals, enrichment snapshot |
 | Sidebar | partial | Grouped by project (including empty ones), pinned first, live updates, per-project new thread; native sizing, search row, and folder collapse now follow the web. Footer, scope menus, drag/reorder and resize remain |
 | Thread projection | done | Initial `subscribeThread` snapshot + debounced refetch on domain events |
-| Timeline | partial | Messages and turn-item rows: reasoning, commands/output, file changes, errors, notices, plans, subagents; diffs and full bodies pending |
+| Timeline | partial | Virtualized messages and turn-item rows for reasoning, commands/output, file changes, errors, notices, plans, and subagents. Full tool bodies and per-turn diffs remain |
 | Composer (send) | done | `message.dispatch`, Enter to send, Shift+Enter newline |
 | Stop a run | done | `thread.stop` |
 | Reconnect | done | Backoff, resubscribe shell and open thread, auth stops retrying |

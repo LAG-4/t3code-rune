@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-10T16:14:34.789008+00:00",
+  "display": "Xvfb 1600x1000x24",
+  "reference": "Official T3 Code v0.1.15 Linux amd64 Debian package",
+  "rune_binary_sha256": "24cb838db37d23b3582a845c3d7a110d951052a0be821a823ef7e6dbfc938e12",
+  "rune_binary_bytes": 68615672,
+  "source_commit": "e115069570037d46d301e2a1bbef6d9f040fcfca",
+  "reference_url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-0.1.15-amd64.deb",
+  "reference_package_sha256": "d6c5b12b98dc79f6a57edf49f414c7d15167102da287bc256a0bf083e016bd85",
+  "reference_executable_sha256": "8f965fea2cb9d8a9892d77c7bb6753ee36e9638ded5ac6168c15fd202eefecf4",
+  "code_worktree_clean": true,
+  "reference_flags": [
+    "--no-sandbox",
+    "--disable-gpu",
+    "--no-first-run",
+    "--password-store=basic"
+  ],
+  "notes": [
+    "First nonuniform content may be a splash/loading screen. It is NOT time-to-interactive.",
+    "Fresh processes, warm filesystem caches and persistent temporary profiles after one discarded warmup.",
+    "Original T3 includes its bundled server; Rune is a client and does not include a server. Feature sets differ.",
+    "Electron uses software rendering under Xvfb; Rune uses the graphics backend it selects. Not a controlled renderer comparison.",
+    "PSS sums private and proportionally shared pages across the spawned app process tree 5 s after first paint.",
+    "No live profile, database or credentials are used. Do not derive a general speedup ratio from this experiment."
+  ],
+  "summary": {
+    "rune": {
+      "first_nonuniform_content_ms": {
+        "n": 10,
+        "median": 116.49093250161968,
+        "min": 104.91553400061093,
+        "max": 138.17345799907343
+      },
+      "pss_5s_after_paint_kib": {
+        "n": 10,
+        "median": 132374.5,
+        "min": 131548,
+        "max": 140934
+      },
+      "process_count": {
+        "n": 10,
+        "median": 1.0,
+        "min": 1,
+        "max": 1
+      }
+    },
+    "t3-electron": {
+      "first_nonuniform_content_ms": {
+        "n": 10,
+        "median": 3517.837313498603,
+        "min": 3183.5422849981114,
+        "max": 3740.52523499995
+      },
+      "pss_5s_after_paint_kib": {
+        "n": 10,
+        "median": 677242.0,
+        "min": 673927,
+        "max": 734758
+      },
+      "process_count": {
+        "n": 10,
+        "median": 8.0,
+        "min": 8,
+        "max": 9
+      }
+    }
+  },
+  "samples": [
+    {
+      "app": "rune",
+      "run": 0,
+      "warmup": true,
+      "first_nonuniform_content_ms": 172.09803899459075,
+      "pss_5s_after_paint_kib": 187636,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 187636,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 0,
+      "warmup": true,
+      "first_nonuniform_content_ms": 5206.629038999381,
+      "pss_5s_after_paint_kib": 689569,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 689569,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 1,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3728.8173170018126,
+      "pss_5s_after_paint_kib": 675155,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 675155,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 1,
+      "warmup": false,
+      "first_nonuniform_content_ms": 121.03323199698934,
+      "pss_5s_after_paint_kib": 140934,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 140934,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 2,
+      "warmup": false,
+      "first_nonuniform_content_ms": 113.80545900465222,
+      "pss_5s_after_paint_kib": 132341,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132341,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 2,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3646.536621999985,
+      "pss_5s_after_paint_kib": 677775,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 677775,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 3,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3323.3489630001714,
+      "pss_5s_after_paint_kib": 676709,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 676709,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 3,
+      "warmup": false,
+      "first_nonuniform_content_ms": 138.17345799907343,
+      "pss_5s_after_paint_kib": 132257,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132257,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 4,
+      "warmup": false,
+      "first_nonuniform_content_ms": 119.17640599858714,
+      "pss_5s_after_paint_kib": 132483,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132483,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 4,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3740.52523499995,
+      "pss_5s_after_paint_kib": 679417,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 679417,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 5,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3706.005574997107,
+      "pss_5s_after_paint_kib": 716462,
+      "process_count": 9,
+      "memory_sampling": {
+        "kib": 716462,
+        "readable_processes": 9,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 5,
+      "warmup": false,
+      "first_nonuniform_content_ms": 108.27770200558007,
+      "pss_5s_after_paint_kib": 132500,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132500,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 6,
+      "warmup": false,
+      "first_nonuniform_content_ms": 128.64245699893218,
+      "pss_5s_after_paint_kib": 132288,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132288,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 6,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3433.4400660009123,
+      "pss_5s_after_paint_kib": 711813,
+      "process_count": 9,
+      "memory_sampling": {
+        "kib": 711813,
+        "readable_processes": 9,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 7,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3516.976455000986,
+      "pss_5s_after_paint_kib": 675443,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 675443,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 7,
+      "warmup": false,
+      "first_nonuniform_content_ms": 104.91553400061093,
+      "pss_5s_after_paint_kib": 132408,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132408,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 8,
+      "warmup": false,
+      "first_nonuniform_content_ms": 111.52345200389391,
+      "pss_5s_after_paint_kib": 132713,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 132713,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 8,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3183.5422849981114,
+      "pss_5s_after_paint_kib": 734758,
+      "process_count": 9,
+      "memory_sampling": {
+        "kib": 734758,
+        "readable_processes": 9,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 9,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3518.6981719962205,
+      "pss_5s_after_paint_kib": 673927,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 673927,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 9,
+      "warmup": false,
+      "first_nonuniform_content_ms": 122.62474300223403,
+      "pss_5s_after_paint_kib": 131548,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 131548,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "rune",
+      "run": 10,
+      "warmup": false,
+      "first_nonuniform_content_ms": 107.88468600367196,
+      "pss_5s_after_paint_kib": 131909,
+      "process_count": 1,
+      "memory_sampling": {
+        "kib": 131909,
+        "readable_processes": 1,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    },
+    {
+      "app": "t3-electron",
+      "run": 10,
+      "warmup": false,
+      "first_nonuniform_content_ms": 3207.4752259941306,
+      "pss_5s_after_paint_kib": 676484,
+      "process_count": 8,
+      "memory_sampling": {
+        "kib": 676484,
+        "readable_processes": 8,
+        "exited_during_sample": 0,
+        "unreadable_live_processes": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-10T16:19:30.851799+00:00",
+  "source_commit": "c01367ed4dc2d91420ddc4e30b46d0936d698604",
+  "code_worktree_clean": true,
+  "measurement_script_sha256": "26096055ac0258fe9e2c2cf0dbec14025c0f459d91da334f8a6380aeb1658c27",
+  "working_tree_dirty": false,
+  "binary_sha256": "c2156bfec59cfb2c67d1e56a70815deecbab45d771e3d3c3974d9d28ba943b4a",
+  "binary_bytes": 75245704,
+  "system": {
+    "os": "Linux",
+    "release": "7.0.0-48-generic",
+    "arch": "x86_64",
+    "cpu": "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz"
+  },
+  "build": "optimized release with capture feature",
+  "viewport": [
+    1280,
+    840
+  ],
+  "scale": 1,
+  "warmups_per_scene": 2,
+  "notes": [
+    "Fresh process for each sample; OS and GPU caches are warm. This is not a reboot-cold measurement.",
+    "headless_ms ends when GPU-complete offscreen pixels are readable, not when an OS window is interactive.",
+    "process_wall_ms includes process startup, GPU readback and shutdown; it is not first-paint latency.",
+    "peak_rss_kib is a client-process high-water mark and excludes the separately running T3 server.",
+    "Conversation and picker scenes use synthetic fixtures. No network or provider time is included."
+  ],
+  "summary": {
+    "long-thread": {
+      "headless_ms": {
+        "n": 12,
+        "median": 711.9722945,
+        "p95": 797.603838,
+        "min": 676.956419,
+        "max": 797.603838
+      },
+      "gpu_init_ms": {
+        "n": 12,
+        "median": 224.282479,
+        "p95": 254.829511,
+        "min": 214.71558199999998,
+        "max": 254.829511
+      },
+      "frame_cpu_ms": {
+        "n": 12,
+        "median": 432.32611,
+        "p95": 481.251489,
+        "min": 407.92017400000003,
+        "max": 481.251489
+      },
+      "process_wall_ms": {
+        "n": 12,
+        "median": 759.7326495,
+        "p95": 875.4459,
+        "min": 723.341193,
+        "max": 875.4459
+      },
+      "peak_rss_kib": {
+        "n": 12,
+        "median": 220690.0,
+        "p95": 221212,
+        "min": 219224,
+        "max": 221212
+      }
+    }
+  },
+  "samples": [
+    {
+      "frame_cpu_ms": 417.51948300000004,
+      "gpu_init_ms": 264.659096,
+      "headless_ms": 732.5367640000001,
+      "pixel_bytes": 4300800,
+      "readback_ms": 15.688011000000001,
+      "runtime_ms": 0.037924000000003844,
+      "state_ms": 34.619287,
+      "scene": "long-thread",
+      "run": 0,
+      "warmup": true,
+      "process_wall_ms": 782.749893,
+      "peak_rss_kib": 220096
+    },
+    {
+      "frame_cpu_ms": 421.671758,
+      "gpu_init_ms": 229.50668900000002,
+      "headless_ms": 701.658429,
+      "pixel_bytes": 4300800,
+      "readback_ms": 16.231450000000002,
+      "runtime_ms": 0.030128999999995187,
+      "state_ms": 34.204177,
+      "scene": "long-thread",
+      "run": 1,
+      "warmup": true,
+      "process_wall_ms": 754.712599,
+      "peak_rss_kib": 219824
+    },
+    {
+      "frame_cpu_ms": 411.57559599999996,
+      "gpu_init_ms": 216.092536,
+      "headless_ms": 683.375419,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.857832,
+      "runtime_ms": 0.03668800000000516,
+      "state_ms": 35.792665,
+      "scene": "long-thread",
+      "run": 2,
+      "warmup": false,
+      "process_wall_ms": 745.678753,
+      "peak_rss_kib": 221212
+    },
+    {
+      "frame_cpu_ms": 464.271831,
+      "gpu_init_ms": 254.829511,
+      "headless_ms": 778.081181,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.520626999999998,
+      "runtime_ms": 0.027650000000001285,
+      "state_ms": 39.413948,
+      "scene": "long-thread",
+      "run": 3,
+      "warmup": false,
+      "process_wall_ms": 823.044355,
+      "peak_rss_kib": 220668
+    },
+    {
+      "frame_cpu_ms": 431.981194,
+      "gpu_init_ms": 223.214369,
+      "headless_ms": 709.949967,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.305018999999998,
+      "runtime_ms": 0.03255399999999753,
+      "state_ms": 35.40556,
+      "scene": "long-thread",
+      "run": 4,
+      "warmup": false,
+      "process_wall_ms": 755.710299,
+      "peak_rss_kib": 220580
+    },
+    {
+      "frame_cpu_ms": 438.775018,
+      "gpu_init_ms": 219.387857,
+      "headless_ms": 712.601916,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.581577,
+      "runtime_ms": 0.023611999999999966,
+      "state_ms": 34.818622,
+      "scene": "long-thread",
+      "run": 5,
+      "warmup": false,
+      "process_wall_ms": 759.178415,
+      "peak_rss_kib": 220892
+    },
+    {
+      "frame_cpu_ms": 432.268586,
+      "gpu_init_ms": 220.208196,
+      "headless_ms": 706.877616,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.499506999999998,
+      "runtime_ms": 0.030712999999998658,
+      "state_ms": 34.854864,
+      "scene": "long-thread",
+      "run": 6,
+      "warmup": false,
+      "process_wall_ms": 754.274887,
+      "peak_rss_kib": 220888
+    },
+    {
+      "frame_cpu_ms": 428.359034,
+      "gpu_init_ms": 214.71558199999998,
+      "headless_ms": 693.2275989999999,
+      "pixel_bytes": 4300800,
+      "readback_ms": 15.943249,
+      "runtime_ms": 0.03314299999999548,
+      "state_ms": 34.161706,
+      "scene": "long-thread",
+      "run": 7,
+      "warmup": false,
+      "process_wall_ms": 743.693778,
+      "peak_rss_kib": 219952
+    },
+    {
+      "frame_cpu_ms": 407.92017400000003,
+      "gpu_init_ms": 216.283879,
+      "headless_ms": 676.956419,
+      "pixel_bytes": 4300800,
+      "readback_ms": 16.71012,
+      "runtime_ms": 0.024224000000003798,
+      "state_ms": 36.000524,
+      "scene": "long-thread",
+      "run": 8,
+      "warmup": false,
+      "process_wall_ms": 723.341193,
+      "peak_rss_kib": 220212
+    },
+    {
+      "frame_cpu_ms": 432.38363400000003,
+      "gpu_init_ms": 236.58741,
+      "headless_ms": 723.069762,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.829363999999998,
+      "runtime_ms": 0.024411000000000627,
+      "state_ms": 34.230376,
+      "scene": "long-thread",
+      "run": 9,
+      "warmup": false,
+      "process_wall_ms": 774.412826,
+      "peak_rss_kib": 220712
+    },
+    {
+      "frame_cpu_ms": 429.92709099999996,
+      "gpu_init_ms": 235.625814,
+      "headless_ms": 715.3278720000001,
+      "pixel_bytes": 4300800,
+      "readback_ms": 15.855414000000001,
+      "runtime_ms": 0.02392399999999384,
+      "state_ms": 33.885558,
+      "scene": "long-thread",
+      "run": 10,
+      "warmup": false,
+      "process_wall_ms": 767.375798,
+      "peak_rss_kib": 220808
+    },
+    {
+      "frame_cpu_ms": 447.06269100000003,
+      "gpu_init_ms": 226.689199,
+      "headless_ms": 728.3204599999999,
+      "pixel_bytes": 4300800,
+      "readback_ms": 19.686628000000002,
+      "runtime_ms": 0.02533099999999422,
+      "state_ms": 34.84662,
+      "scene": "long-thread",
+      "run": 11,
+      "warmup": false,
+      "process_wall_ms": 784.80445,
+      "peak_rss_kib": 219616
+    },
+    {
+      "frame_cpu_ms": 433.9842,
+      "gpu_init_ms": 225.35058899999999,
+      "headless_ms": 711.342673,
+      "pixel_bytes": 4300800,
+      "readback_ms": 17.076805,
+      "runtime_ms": 0.029215999999998132,
+      "state_ms": 34.882688,
+      "scene": "long-thread",
+      "run": 12,
+      "warmup": false,
+      "process_wall_ms": 760.286884,
+      "peak_rss_kib": 220780
+    },
+    {
+      "frame_cpu_ms": 481.251489,
+      "gpu_init_ms": 252.502876,
+      "headless_ms": 797.603838,
+      "pixel_bytes": 4300800,
+      "readback_ms": 28.224771999999998,
+      "runtime_ms": 0.033862000000006276,
+      "state_ms": 35.557779999999994,
+      "scene": "long-thread",
+      "run": 13,
+      "warmup": false,
+      "process_wall_ms": 875.4459,
+      "peak_rss_kib": 219224
+    }
+  ]
+}
