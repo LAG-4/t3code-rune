@@ -74,7 +74,7 @@ def main():
         subprocess.run(inputs + ["-filter_complex", filters, "-map", "[out]", "-t", "23", "-r", "30",
                                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                                 "-movflags", "+faststart", str(args.out / "demo.mp4")], check=True)
-        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "7", "-i", str(args.out / "demo.mp4"),
+        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "9", "-i", str(args.out / "demo.mp4"),
                         "-frames:v", "1", str(args.out / "demo-poster.png")], check=True)
         frames = []
         for index, at in enumerate([1, 3, 5, 7, 9, 13, 18, 21]):

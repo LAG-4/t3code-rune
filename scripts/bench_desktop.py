@@ -35,32 +35,52 @@ def identity(pid):
         return None
 
 
+def alive(pid, started):
+    if not started or identity(pid) != started:
+        return False
+    try:
+        return pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
 def stop(process):
     owned = {pid: identity(pid) for pid in [process.pid, *descendants(process.pid)]}
-    process.terminate() if process.poll() is None else None
+    if process.poll() is None:
+        process.terminate()
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
-    for pid, started in owned.items():
-        if started and identity(pid) == started:
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for pid, started in owned.items():
+            if alive(pid, started):
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and any(alive(pid, started) for pid, started in owned.items()):
+            time.sleep(.02)
+    if any(alive(pid, started) for pid, started in owned.items()):
+        raise RuntimeError("A captured benchmark child did not exit; refusing overlapping samples")
 
 
-def pss_kib(pid):
-    total = 0
+def pss_snapshot(pid):
+    total, readable, exited = 0, 0, 0
     for owned in [pid, *descendants(pid)]:
+        started = identity(owned)
         try:
-            for line in pathlib.Path(f"/proc/{owned}/smaps_rollup").read_text().splitlines():
-                if line.startswith("Pss:"):
-                    total += int(line.split()[1])
-        except OSError:
-            pass
-    return total
+            lines = pathlib.Path(f"/proc/{owned}/smaps_rollup").read_text().splitlines()
+            value = next(int(line.split()[1]) for line in lines if line.startswith("Pss:"))
+            total += value
+            readable += 1
+        except (OSError, StopIteration):
+            if alive(owned, started):
+                raise RuntimeError("Cannot read PSS for a living benchmark child; memory sample is incomplete")
+            exited += 1
+    return {"kib": total, "readable_processes": readable, "exited_during_sample": exited, "unreadable_live_processes": 0}
 
 
 def main():
@@ -70,6 +90,8 @@ def main():
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--evidence", type=pathlib.Path, required=True)
     parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--reference-package", type=pathlib.Path, required=True)
+    parser.add_argument("--reference-url", required=True)
     args = parser.parse_args()
     if not os.environ.get("DISPLAY"):
         parser.error("run under xvfb-run -a -s '-screen 0 1600x1000x24'")
@@ -125,9 +147,10 @@ def main():
                             if process.poll() is not None:
                                 raise RuntimeError(f"{name} exited during observation; inspect {log}")
                             time.sleep(.1)
+                        memory = pss_snapshot(process.pid)
                         row = {"app": name, "run": run, "warmup": run == 0,
-                               "first_nonuniform_content_ms": first, "pss_5s_after_paint_kib": pss_kib(process.pid),
-                               "process_count": 1 + len(descendants(process.pid))}
+                               "first_nonuniform_content_ms": first, "pss_5s_after_paint_kib": memory["kib"],
+                               "process_count": memory["readable_processes"], "memory_sampling": memory}
                         if run == 0:
                             ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(args.evidence / f"{name}-after-5s.png")
                         rows.append(row)
@@ -142,6 +165,10 @@ def main():
               "rune_binary_sha256": hashlib.sha256(args.rune.read_bytes()).hexdigest(),
               "rune_binary_bytes": args.rune.stat().st_size,
               "source_commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+              "reference_url": args.reference_url,
+              "reference_package_sha256": hashlib.sha256(args.reference_package.read_bytes()).hexdigest(),
+              "reference_executable_sha256": hashlib.sha256(args.electron.read_bytes()).hexdigest(),
+              "code_worktree_clean": subprocess.run(["git","diff","--quiet","HEAD","--","Cargo.toml","Cargo.lock","apps","crates"]).returncode == 0,
               "reference_flags":["--no-sandbox","--disable-gpu","--no-first-run","--password-store=basic"],
               "notes":["First nonuniform content may be a splash/loading screen. It is NOT time-to-interactive.",
                        "Fresh processes, warm filesystem caches and persistent temporary profiles after one discarded warmup.",

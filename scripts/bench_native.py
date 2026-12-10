@@ -59,6 +59,8 @@ def main():
                 if line.startswith("model name")), "unknown")
     report = {"schema_version": 1, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "code_worktree_clean": subprocess.run(["git","diff","--quiet","HEAD","--","Cargo.toml","Cargo.lock","apps","crates"]).returncode == 0,
+              "measurement_script_sha256": hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),
               "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "binary_bytes": binary.stat().st_size,
               "system": {"os": platform.system(), "release": platform.release(), "arch": platform.machine(), "cpu": cpu},
