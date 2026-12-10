@@ -44,7 +44,7 @@ server, not just a fixture.
 | File tree + viewer | planned | `projects.listEntries`, search, write, previews |
 | Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |
 | VCS + pull requests | planned | Status, branch switching, worktrees, PR links |
-| Search | planned | Thread search + project content search |
+| Search | partial | Sidebar thread search with snippets (`searchThreads`); project content search pending |
 | Command palette | planned | Commands, files, sessions |
 | Settings | planned | Server settings, provider auth, appearance, keybindings |
 | Notifications | planned | Running/settled/failed threads, actionable requests |

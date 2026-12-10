@@ -72,6 +72,10 @@ pub enum Command {
         workspace_root: String,
         title: String,
     },
+    /// Search thread titles and messages.
+    SearchThreads {
+        query: String,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -135,6 +139,11 @@ pub enum Event {
     /// A project was added.
     ProjectCreated {
         title: String,
+    },
+    /// Thread search results for `query`.
+    SearchResults {
+        query: String,
+        results: t3_contracts::ThreadSearchResults,
     },
     /// A stop request was accepted.
     Stopped {

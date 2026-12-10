@@ -52,6 +52,9 @@ pub struct App {
     pub add_project: Option<AddProjectForm>,
     pub expanded: std::collections::HashSet<String>,
     pub answers: HashMap<String, HashMap<String, serde_json::Value>>,
+    pub search: TextEdit,
+    pub search_results: Vec<t3_contracts::ThreadSearchMatch>,
+    pub searching: bool,
 }
 
 impl App {
@@ -91,6 +94,9 @@ impl App {
             add_project: None,
             expanded: std::collections::HashSet::new(),
             answers: HashMap::new(),
+            search: TextEdit::new(""),
+            search_results: Vec::new(),
+            searching: false,
         }
     }
 
@@ -214,6 +220,12 @@ impl App {
                 self.new_thread = None;
                 self.open_thread(&thread_id);
             }
+            Event::SearchResults { query, results } => {
+                if self.search.text.trim() == query {
+                    self.search_results = results.matches;
+                    self.searching = false;
+                }
+            }
             Event::ProjectCreated { title } => {
                 self.add_project = None;
                 self.notice = Some(format!("Added {title}"));
@@ -226,6 +238,11 @@ impl App {
                 self.notice = Some("Stopped the run".to_owned());
             }
             Event::Error { operation, message } => {
+                if operation == "search" {
+                    self.searching = false;
+                    self.notice = Some(message);
+                    return;
+                }
                 if operation == "add project" {
                     if let Some(form) = &mut self.add_project {
                         form.submitting = false;
@@ -296,6 +313,23 @@ impl App {
         self.client.send(Command::OpenThread {
             thread_id: thread_id.to_owned(),
         });
+    }
+
+    pub fn search_changed(&mut self) {
+        let query = self.search.text.trim().to_owned();
+        if query.chars().count() < 2 {
+            self.search_results.clear();
+            self.searching = false;
+            return;
+        }
+        self.searching = true;
+        self.client.send(Command::SearchThreads { query });
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search.clear();
+        self.search_results.clear();
+        self.searching = false;
     }
 
     pub fn start_add_project(&mut self) {

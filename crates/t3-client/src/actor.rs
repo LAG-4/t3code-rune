@@ -58,6 +58,9 @@ enum Pending {
     CreateProject {
         title: String,
     },
+    Search {
+        query: String,
+    },
 }
 
 #[derive(Clone)]
@@ -256,6 +259,16 @@ impl Actor {
                     payload,
                     Pending::CreateProject {
                         title: title.clone(),
+                    },
+                )
+                .await;
+            }
+            Command::SearchThreads { query } => {
+                self.request(
+                    t3_contracts::SEARCH_THREADS,
+                    json!({ "query": query }),
+                    Pending::Search {
+                        query: query.clone(),
                     },
                 )
                 .await;
@@ -567,6 +580,24 @@ impl Actor {
                         Ok(_) => self.shared.push(Event::Responded { request_id }),
                         Err(message) => self.shared.push(Event::Error {
                             operation: "respond".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::Search { query } => match exit.into_result() {
+                        Ok(value) => {
+                            match serde_json::from_value::<t3_contracts::ThreadSearchResults>(value)
+                            {
+                                Ok(results) => {
+                                    self.shared.push(Event::SearchResults { query, results })
+                                }
+                                Err(error) => self.shared.push(Event::Error {
+                                    operation: "search".to_owned(),
+                                    message: format!("Could not decode search results: {error}"),
+                                }),
+                            }
+                        }
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "search".to_owned(),
                             message,
                         }),
                     },

@@ -196,6 +196,9 @@ fn main() {
                 Event::Stopped { .. } => println!("stop accepted"),
                 Event::Responded { request_id } => println!("answered {request_id}"),
                 Event::ProjectCreated { title } => println!("added project {title}"),
+                Event::SearchResults { query, results } => {
+                    println!("search {query:?}: {} match(es)", results.matches.len())
+                }
                 Event::Error { operation, message } => {
                     eprintln!("[error] {operation}: {message}");
                 }

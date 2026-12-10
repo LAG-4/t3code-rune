@@ -325,6 +325,23 @@ fn sidebar(app: &App, p: &Palette) -> El {
         .child(header)
         .child(
             row().w_full().shrink_by(0.0).px(8.0).pt(8.0).child(
+                text_input(&app.search, font(12.0, 400.0))
+                    .key("thread-search")
+                    .label("Search threads")
+                    .placeholder("Search threads…", p.text_faint)
+                    .color(p.text)
+                    .w_full()
+                    .h(30.0)
+                    .padding(8.0)
+                    .radius(6.0)
+                    .fill(p.card)
+                    .border(1.0, p.border)
+                    .on_edit(|s: &mut App| &mut s.search)
+                    .on_input_change(|s: &mut App, _| s.search_changed()),
+            ),
+        )
+        .child(
+            row().w_full().shrink_by(0.0).px(8.0).pt(8.0).child(
                 el().key("new-thread")
                     .role("button")
                     .label("New thread")
@@ -366,7 +383,11 @@ fn sidebar(app: &App, p: &Palette) -> El {
                     stick_bottom: false,
                 })
                 .scroll_edge_fade(18.0)
-                .child(list),
+                .child(if app.search.text.trim().is_empty() {
+                    list
+                } else {
+                    search_list(app, p)
+                }),
         )
         .child(footer)
 }
@@ -379,6 +400,101 @@ fn status_color_of(app: &App, p: &Palette) -> Color {
     } else {
         p.text_faint
     }
+}
+
+fn search_list(app: &App, p: &Palette) -> El {
+    let mut list = col().w_full().gap(2.0).px(8.0).py(8.0);
+    let query = app.search.text.trim().to_owned();
+    let header = row()
+        .w_full()
+        .h(26.0)
+        .px(8.0)
+        .center_y()
+        .child(
+            text(if app.searching {
+                "Searching…".to_owned()
+            } else {
+                format!(
+                    "{} result{}",
+                    app.search_results.len(),
+                    if app.search_results.len() == 1 {
+                        ""
+                    } else {
+                        "s"
+                    }
+                )
+            })
+            .font(font(10.5, 600.0).tracking(0.4))
+            .color(p.text_faint)
+            .grow(1.0),
+        )
+        .child(action("Clear", p, |s: &mut App| s.clear_search()));
+    list = list.child(header);
+    if app.search_results.is_empty() {
+        if !query.is_empty() && !app.searching {
+            list = list.child(
+                text("No matching threads.")
+                    .font(font(11.5, 400.0))
+                    .color(p.text_dim)
+                    .px(8.0)
+                    .py(6.0),
+            );
+        }
+        return list;
+    }
+    let shell = app.shell.as_ref();
+    for result in &app.search_results {
+        let title = shell
+            .and_then(|shell| shell.thread(&result.thread_id))
+            .map(|thread| thread.display_title().to_owned())
+            .unwrap_or_else(|| "Thread".to_owned());
+        let project = shell
+            .and_then(|shell| shell.project(&result.project_id))
+            .map(|project| project.display_title().to_owned())
+            .unwrap_or_default();
+        let snippet = result.snippet.replace('\n', " ");
+        let thread_id = result.thread_id.clone();
+        let source = result.source.clone();
+        list = list.child(
+            col()
+                .key(format!("search-{}", result.thread_id))
+                .role("button")
+                .label(title.clone())
+                .w_full()
+                .gap(2.0)
+                .padding(8.0)
+                .radius(6.0)
+                .fill(p.card)
+                .hover(p.selected)
+                .hit()
+                .on_press(move |s: &mut App| {
+                    s.clear_search();
+                    s.open_thread(&thread_id);
+                })
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            text(title)
+                                .font(font(12.0, 550.0))
+                                .color(p.text)
+                                .grow(1.0)
+                                .truncate(),
+                        )
+                        .child(text(source).font(font(9.5, 500.0)).color(p.text_faint)),
+                )
+                .child(
+                    text(format!("{project} · {snippet}"))
+                        .font(font(10.5, 400.0))
+                        .color(p.text_dim)
+                        .w_full()
+                        .truncate(),
+                ),
+        );
+    }
+    list
 }
 
 fn grouped(shell: &t3_contracts::ShellSnapshot) -> Vec<(ProjectShell, Vec<ThreadShell>)> {

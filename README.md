@@ -27,6 +27,7 @@ Early, but alive against a real server:
 - [x] Turn items: reasoning, command rows, file changes, notices, plans, subagents
 - [x] Permission approvals answered from the timeline (verified live)
 - [x] Add existing folders as projects (`projects.mutate`)
+- [x] Sidebar thread search with snippets (`orchestration.searchThreads`)
 - [ ] Question cards, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
