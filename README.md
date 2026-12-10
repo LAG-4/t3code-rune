@@ -6,6 +6,8 @@ A native Rust client for [T3 Code](https://github.com/pingdotgg/t3code), built o
 This is a port of the T3 Code desktop client: the same server, the same wire protocol, a native
 client written from scratch in Rust. The server stays on Node; this repository is the client.
 
+![T3 Code Rune thread view](docs/assets/thread.png)
+
 ## Status
 
 Early, but alive against a real server:
