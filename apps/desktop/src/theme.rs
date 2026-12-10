@@ -22,6 +22,7 @@ pub struct Palette {
     pub success: Color,
     pub warning: Color,
     pub composer: Color,
+    pub message: Color,
 }
 
 fn rgba(hex: &str, alpha: f32) -> Color {
@@ -46,7 +47,8 @@ pub fn palette(dark: bool) -> Palette {
             danger: color::hex("#f87171").unwrap_or(Color::WHITE),
             success: color::hex("#4ade80").unwrap_or(Color::WHITE),
             warning: color::hex("#fbbf24").unwrap_or(Color::WHITE),
-            composer: color::hex("#111113").unwrap_or(Color::BLACK),
+            composer: color::hex("#111111").unwrap_or(Color::BLACK),
+            message: color::hex("#1e1e1e").unwrap_or(Color::BLACK),
         }
     } else {
         Palette {
@@ -66,6 +68,7 @@ pub fn palette(dark: bool) -> Palette {
             success: color::hex("#16a34a").unwrap_or(Color::BLACK),
             warning: color::hex("#d97706").unwrap_or(Color::BLACK),
             composer: color::hex("#ffffff").unwrap_or(Color::WHITE),
+            message: color::hex("#eaeaec").unwrap_or(Color::WHITE),
         }
     }
 }
@@ -78,20 +81,5 @@ pub fn status_color(status: &str, p: &Palette) -> Color {
         "failed" | "error" => p.danger,
         "cancelled" | "interrupted" => p.text_faint,
         _ => p.text_faint,
-    }
-}
-
-pub fn status_label(status: &str) -> &str {
-    match status {
-        "" | "idle" => "Idle",
-        "preparing" => "Preparing",
-        "starting" => "Starting",
-        "running" => "Running",
-        "waiting" => "Waiting",
-        "completed" => "Done",
-        "failed" => "Failed",
-        "cancelled" => "Cancelled",
-        "interrupted" => "Interrupted",
-        other => other,
     }
 }

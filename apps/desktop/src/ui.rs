@@ -9,7 +9,7 @@ use t3_contracts::{Message, PlanStep, ProjectShell, ThreadShell, TurnItem};
 use crate::app::{
     AddProjectForm, App, NewThreadForm, connection_label, relative_time, server_label,
 };
-use crate::theme::{Palette, palette, status_color, status_label};
+use crate::theme::{Palette, palette, status_color};
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = palette(cx.system_dark());
@@ -399,7 +399,7 @@ fn sidebar(app: &App, p: &Palette) -> El {
     }
     let header = row()
         .w_full()
-        .h(46.0)
+        .h(52.0)
         .shrink_by(0.0)
         .px(12.0)
         .gap(8.0)
@@ -446,7 +446,7 @@ fn sidebar(app: &App, p: &Palette) -> El {
         );
 
     col()
-        .w(288.0)
+        .w(256.0)
         .h_full()
         .shrink_by(0.0)
         .fill(p.sidebar)
@@ -668,13 +668,13 @@ fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
     row()
         .key(format!("project-header-{}", project.id))
         .w_full()
-        .h(28.0)
-        .px(8.0)
+        .h(32.0)
+        .px(10.0)
         .gap(6.0)
         .center_y()
         .child(
-            text(project.display_title().to_uppercase())
-                .font(font(10.5, 650.0).tracking(0.6))
+            text(project.display_title().to_owned())
+                .font(font(14.0, 500.0))
                 .color(p.text_faint)
                 .grow(1.0)
                 .truncate(),
@@ -706,9 +706,9 @@ fn thread_row(app: &App, thread: &ThreadShell, p: &Palette) -> El {
         .role("button")
         .label(title.clone())
         .w_full()
-        .h(30.0)
-        .px(8.0)
-        .gap(8.0)
+        .h(36.0)
+        .px(10.0)
+        .gap(10.0)
         .center_y()
         .radius(6.0)
         .fill(if selected {
@@ -722,7 +722,7 @@ fn thread_row(app: &App, thread: &ThreadShell, p: &Palette) -> El {
         .child(dot(status_color(&status, p), 6.0))
         .child(
             text(title)
-                .font(font(12.5, if selected { 550.0 } else { 400.0 }))
+                .font(font(14.0, 400.0))
                 .color(if selected { p.text } else { p.text_dim })
                 .grow(1.0)
                 .truncate(),
@@ -1542,86 +1542,69 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
     let title = thread
         .map(|thread| thread.display_title().to_owned())
         .unwrap_or_else(|| "Thread".to_owned());
-    let status = thread
-        .map(|thread| thread.status.clone())
-        .unwrap_or_default();
-    let busy = thread.map(|thread| thread.is_busy()).unwrap_or(false);
-    let branch = thread
-        .and_then(|thread| thread.branch.clone())
-        .filter(|branch| !branch.is_empty());
-    let mut meta = row().key("thread-meta").gap(8.0).center_y().shrink_by(0.0);
-    meta = meta.child(dot(status_color(&status, p), 6.0)).child(
-        text(status_label(&status))
-            .font(font(11.0, 500.0))
-            .color(p.text_dim),
-    );
-    if let Some(branch) = branch {
-        meta = meta.child(
-            text(branch)
-                .font(font(10.5, 500.0).mono())
-                .color(p.text_faint)
-                .max_w(180.0)
-                .truncate(),
-        );
+    let project = thread.and_then(|thread| app.shell.as_ref()?.project(&thread.project_id));
+    let mut breadcrumb = row()
+        .key("thread-breadcrumb")
+        .grow(1.0)
+        .shrink()
+        .gap(12.0)
+        .center_y();
+    if let Some(project) = project {
+        let project_id = project.id.clone();
+        breadcrumb = breadcrumb
+            .child(
+                action(project.display_title(), p, move |s: &mut App| {
+                    s.start_new_thread_in(&project_id);
+                })
+                .key("thread-project")
+                .max_w(180.0),
+            )
+            .child(text("/").font(font(14.0, 400.0)).color(p.text_faint));
     }
-    let mut header = row()
+    breadcrumb = breadcrumb.child(
+        row()
+            .key("thread-title")
+            .role("button")
+            .label(format!("Thread actions for {title}"))
+            .grow(1.0)
+            .shrink()
+            .center_y()
+            .gap(4.0)
+            .on_press(|s: &mut App| s.thread_menu = true)
+            .child(text(title).font(font(14.0, 500.0)).color(p.text).truncate())
+            .child(text("⌄").font(font(12.0, 400.0)).color(p.text_faint)),
+    );
+    row()
         .w_full()
-        .h(56.0)
+        .h(52.0)
         .shrink_by(0.0)
-        .px(16.0)
-        .gap(10.0)
+        .px(12.0)
+        .gap(12.0)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .child(action("‹", p, |s: &mut App| s.go_home()).key("thread-back"))
+        .child(breadcrumb)
         .child(
-            text(title)
-                .key("thread-title")
-                .font(font(13.0, 600.0))
-                .color(p.text)
-                .grow(1.0)
-                .truncate(),
+            action(
+                if app.diff_open {
+                    "Hide changes"
+                } else {
+                    "Changes"
+                },
+                p,
+                |s: &mut App| s.toggle_diff(),
+            )
+            .key("toggle-diff"),
         )
-        .child(meta);
-    if busy {
-        header = header.child(
-            el().key("stop")
+        .child(
+            el().key("thread-menu")
                 .role("button")
-                .label("Stop the run")
-                .h(26.0)
-                .px(10.0)
+                .label("Thread actions")
+                .size(28.0, 28.0)
                 .center()
                 .radius(6.0)
-                .fill(Color::TRANSPARENT)
-                .border(1.0, p.border)
                 .hover(p.hover)
-                .child(text("Stop").font(font(11.0, 550.0)).color(p.danger))
-                .on_press(|s: &mut App| s.stop_thread()),
-        );
-    }
-    header = header.child(
-        action(
-            if app.diff_open {
-                "Hide changes"
-            } else {
-                "Changes"
-            },
-            p,
-            |s: &mut App| s.toggle_diff(),
+                .child(text("⋯").font(font(15.0, 600.0)).color(p.text_dim))
+                .on_press(|s: &mut App| s.thread_menu = true),
         )
-        .key("toggle-diff"),
-    );
-    header = header.child(
-        el().key("thread-menu")
-            .role("button")
-            .label("Thread actions")
-            .size(26.0, 26.0)
-            .center()
-            .radius(6.0)
-            .hover(p.hover)
-            .child(text("⋯").font(font(15.0, 600.0)).color(p.text_dim))
-            .on_press(|s: &mut App| s.thread_menu = true),
-    );
-    header
 }
 
 fn thread_menu(app: &App, p: &Palette) -> El {
@@ -1703,7 +1686,7 @@ fn menu_row(label: &str, p: &Palette, on_press: impl Fn(&mut App) + 'static) -> 
 }
 
 fn timeline(app: &App, p: &Palette) -> El {
-    let mut inner = col().w_full().gap(18.0).padding(24.0);
+    let mut inner = col().w_full().max_w(736.0).gap(18.0).py(24.0);
     if app.loading_thread || (app.projection.is_none() && app.connected()) {
         inner = inner.child(
             col().w_full().h(120.0).center().child(
@@ -1766,7 +1749,7 @@ fn timeline(app: &App, p: &Palette) -> El {
         .shrink()
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_edge_fade(28.0)
-        .child(inner)
+        .child(col().w_full().px(12.0).items_center().child(inner))
 }
 
 fn empty_thread(_app: &App, p: &Palette) -> El {
@@ -1791,39 +1774,18 @@ fn message_view(message: &Message, p: &Palette) -> El {
     if message.is_user() {
         col()
             .key(format!("message-{}", message.id))
+            .label("You")
             .w_full()
-            .gap(6.0)
+            .items_end()
             .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        text("You")
-                            .font(font(11.0, 650.0).tracking(0.3))
-                            .color(p.text_faint),
-                    )
-                    .child(
-                        text(relative_time(&message.created_at))
-                            .font(font(10.5, 400.0))
-                            .color(p.text_faint),
-                    ),
-            )
-            .child(
-                col()
-                    .w_full()
-                    .max_w(760.0)
-                    .padding(14.0)
-                    .radius(10.0)
-                    .fill(p.card)
-                    .border(1.0, p.border)
-                    .child(
+                col().w_frac(0.8).items_end().child(
+                    col().padding(12.0).radius(16.0).fill(p.message).child(
                         text(message.text.clone())
                             .font(body_font())
                             .color(p.text)
-                            .w_full()
                             .wrap(),
                     ),
+                ),
             )
     } else if message.is_assistant() {
         let text_block = if message.text.trim().is_empty() {
@@ -1837,29 +1799,10 @@ fn message_view(message: &Message, p: &Palette) -> El {
         };
         col()
             .key(format!("message-{}", message.id))
+            .label("T3 Code")
             .w_full()
-            .gap(6.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        text("T3")
-                            .font(font(11.0, 650.0).tracking(0.3))
-                            .color(p.success),
-                    )
-                    .child(
-                        text(relative_time(&message.created_at))
-                            .font(font(10.5, 400.0))
-                            .color(p.text_faint),
-                    )
-                    .child(if message.streaming {
-                        dot(p.success, 5.0)
-                    } else {
-                        el().size(0.0, 0.0)
-                    }),
-            )
+            .px(4.0)
+            .py(2.0)
             .child(text_block)
     } else {
         col()
@@ -2594,84 +2537,125 @@ fn clip_lines(text: &str, max: usize) -> String {
 fn composer(app: &App, p: &Palette) -> El {
     let connected = app.connected();
     let empty = app.composer.text.trim().is_empty();
-    let enabled = connected && !empty;
-    let input = text_input(&app.composer, font(13.5, 400.0))
+    let thread = app.selected_thread();
+    let stopping = empty && thread.is_some_and(ThreadShell::is_busy);
+    let enabled = connected && (!empty || stopping);
+    let input = text_input(&app.composer, font(14.0, 400.0))
         .key("composer")
         .label("Message T3 Code")
         .placeholder(
             if connected {
-                "Message T3 Code…  (Enter to send, Shift+Enter for a newline)"
+                "Ask anything…"
             } else {
                 "Reconnecting…"
             },
             p.text_faint,
         )
         .color(p.text)
-        .grow(1.0)
-        .h(58.0)
-        .padding(12.0)
-        .radius(10.0)
-        .fill(p.composer)
-        .border(1.0, p.border)
+        .w_full()
+        .h(76.0)
+        .padding(16.0)
         .disabled(!connected)
         .on_edit(|s: &mut App| &mut s.composer)
         .on_submit(|s: &mut App, _| s.send_message());
     let send = el()
         .key("send")
         .role("button")
-        .label("Send message")
-        .size(38.0, 38.0)
+        .label(if stopping {
+            "Interrupt"
+        } else {
+            "Send message"
+        })
+        .size(28.0, 28.0)
         .center()
-        .radius(19.0)
+        .radius(14.0)
         .fill(if enabled { p.primary } else { p.selected })
-        .hover(if enabled {
-            p.primary.mix(Color::WHITE, 0.1)
-        } else {
-            p.selected
-        })
-        .child(text("↑").font(font(17.0, 600.0)).color(if enabled {
-            p.on_primary
-        } else {
-            p.text_faint
-        }))
-        .on_press(|s: &mut App| s.send_message());
-
-    let detail = if let Some(notice) = &app.notice {
-        text(notice.clone())
-            .font(font(11.0, 500.0))
-            .color(if app.notice_error {
-                p.danger
+        .hover(if enabled { p.hover } else { p.selected })
+        .disabled(!enabled)
+        .child(
+            text(if stopping { "■" } else { "↑" })
+                .font(font(15.0, 600.0))
+                .color(if enabled { p.on_primary } else { p.text_faint }),
+        )
+        .on_press(move |s: &mut App| {
+            if stopping {
+                s.stop_thread();
             } else {
-                p.success
-            })
-            .grow(1.0)
-            .truncate()
-    } else if let Some(pending) = &app.pending_send {
-        text(format!("Sending · {}", one_line(pending, 60)))
-            .font(font(11.0, 400.0))
-            .color(p.text_faint)
-            .grow(1.0)
-            .truncate()
-    } else {
-        text(if connected {
-            "Enter to send · Shift+Enter for a newline"
-        } else {
-            "Waiting for the server"
-        })
-        .font(font(11.0, 400.0))
-        .color(p.text_faint)
-        .grow(1.0)
-    };
-
+                s.send_message();
+            }
+        });
+    let mut controls = row().w_full().px(8.0).pb(8.0).gap(8.0).center_y();
+    if let Some(model) = thread
+        .and_then(|thread| thread.model_selection.as_ref())
+        .and_then(|selection| selection.get("model"))
+        .and_then(serde_json::Value::as_str)
+    {
+        controls = controls.child(
+            text(model.to_owned())
+                .font(font(12.0, 500.0))
+                .color(p.text_dim)
+                .truncate(),
+        );
+    }
+    controls = controls.child(el().grow(1.0)).child(send);
+    let mut shell = col().w_full().max_w(736.0).gap(8.0).child(
+        col()
+            .w_full()
+            .radius(16.0)
+            .fill(p.composer)
+            .border(1.0, p.border)
+            .child(input)
+            .child(controls),
+    );
+    if let Some(thread) = thread {
+        let mut context = row().w_full().px(8.0).gap(8.0).center_y();
+        if let Some(project) = app
+            .shell
+            .as_ref()
+            .and_then(|shell| shell.project(&thread.project_id))
+        {
+            context = context.child(
+                text(project.display_title().to_owned())
+                    .font(font(11.0, 400.0))
+                    .color(p.text_faint)
+                    .truncate(),
+            );
+        }
+        if let Some(branch) = &thread.branch {
+            context = context
+                .child(text("/").font(font(11.0, 400.0)).color(p.text_faint))
+                .child(
+                    text(branch.clone())
+                        .font(font(11.0, 400.0).mono())
+                        .color(p.text_faint)
+                        .truncate(),
+                );
+        }
+        shell = shell.child(context);
+    }
+    if let Some(notice) = &app.notice {
+        shell = shell.child(
+            text(notice.clone())
+                .font(font(11.0, 500.0))
+                .color(if app.notice_error {
+                    p.danger
+                } else {
+                    p.success
+                })
+                .w_full()
+                .wrap(),
+        );
+    } else if app.pending_send.is_some() {
+        shell = shell.child(text("Sending…").font(font(11.0, 400.0)).color(p.text_faint));
+    }
     col()
         .w_full()
         .shrink_by(0.0)
-        .px(18.0)
+        .px(12.0)
         .pt(8.0)
         .pb(16.0)
-        .gap(8.0)
-        .child(row().w_full().gap(8.0).items_end().child(input).child(send))
-        .child(row().w_full().gap(8.0).child(detail))
+        .items_center()
+        .child(shell)
 }
 
 fn markdown_message(source: &str, streaming: bool, p: &Palette) -> El {
@@ -2696,15 +2680,4 @@ fn markdown_message(source: &str, streaming: bool, p: &Palette) -> El {
         .hard_breaks(true)
         .build(&kit)
         .w_full()
-}
-
-fn one_line(text: &str, max: usize) -> String {
-    let flat = text.replace('\n', " ");
-    if flat.chars().count() <= max {
-        flat
-    } else {
-        let mut cut: String = flat.chars().take(max).collect();
-        cut.push('…');
-        cut
-    }
 }
