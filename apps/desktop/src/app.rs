@@ -17,6 +17,29 @@ pub struct ConnectForm {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum PaletteAction {
+    NewThread,
+    AddProject,
+    Home,
+    ToggleDiff,
+    TogglePin,
+    ToggleArchive,
+    Stop,
+    Server,
+    Disconnect,
+    OpenThread(String),
+    NewThreadIn(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct PaletteItem {
+    pub title: String,
+    pub hint: String,
+    pub section: &'static str,
+    pub action: PaletteAction,
+}
+
 pub struct AddProjectForm {
     pub path: TextEdit,
     pub title: TextEdit,
@@ -61,6 +84,10 @@ pub struct App {
     pub diff_loading: bool,
     pub diff: Option<t3_contracts::ThreadDiff>,
     pub diff_error: Option<String>,
+    pub palette_open: bool,
+    pub palette_query: TextEdit,
+    pub palette_selected: usize,
+    pub palette_just_opened: bool,
 }
 
 impl App {
@@ -109,6 +136,10 @@ impl App {
             diff_loading: false,
             diff: None,
             diff_error: None,
+            palette_open: false,
+            palette_query: TextEdit::new(""),
+            palette_selected: 0,
+            palette_just_opened: false,
         }
     }
 
@@ -123,7 +154,11 @@ impl App {
         }
     }
 
-    pub fn poll(&mut self) -> bool {
+    pub fn poll(&mut self, tx: &mut rune::Tx) -> bool {
+        if self.palette_just_opened {
+            tx.focus("palette-input", false);
+            self.palette_just_opened = false;
+        }
         let events = self.client.drain();
         if events.is_empty() {
             return false;
@@ -361,6 +396,183 @@ impl App {
         }
         self.searching = true;
         self.client.send(Command::SearchThreads { query });
+    }
+
+    pub fn open_palette(&mut self) {
+        self.palette_open = true;
+        self.palette_query.clear();
+        self.palette_selected = 0;
+        self.palette_just_opened = true;
+    }
+
+    pub fn close_palette(&mut self) {
+        self.palette_open = false;
+    }
+
+    pub fn move_palette(&mut self, delta: i32) {
+        let len = self.palette_items().len();
+        if len == 0 {
+            self.palette_selected = 0;
+            return;
+        }
+        let next = (self.palette_selected as i32 + delta).clamp(0, len as i32 - 1);
+        self.palette_selected = next as usize;
+    }
+
+    pub fn run_palette_selection(&mut self) {
+        let items = self.palette_items();
+        if let Some(item) = items.get(self.palette_selected.min(items.len().saturating_sub(1))) {
+            let action = item.action.clone();
+            self.run_palette_action(action);
+        }
+    }
+
+    pub fn palette_items(&self) -> Vec<PaletteItem> {
+        let query = self.palette_query.text.trim().to_lowercase();
+        let mut items = Vec::new();
+        let mut push =
+            |title: String, hint: String, section: &'static str, action: PaletteAction| {
+                items.push(PaletteItem {
+                    title,
+                    hint,
+                    section,
+                    action,
+                });
+            };
+        push(
+            "New thread".to_owned(),
+            "Start work in a project".to_owned(),
+            "Actions",
+            PaletteAction::NewThread,
+        );
+        push(
+            "Add project".to_owned(),
+            "Register an existing folder".to_owned(),
+            "Actions",
+            PaletteAction::AddProject,
+        );
+        push(
+            "Home".to_owned(),
+            "Show recent threads and projects".to_owned(),
+            "Actions",
+            PaletteAction::Home,
+        );
+        if let Some(thread) = self.selected_thread() {
+            push(
+                "Toggle changes".to_owned(),
+                "Show or hide the thread diff".to_owned(),
+                "Actions",
+                PaletteAction::ToggleDiff,
+            );
+            push(
+                format!(
+                    "{} thread",
+                    if thread.pinned_at.is_some() {
+                        "Unpin"
+                    } else {
+                        "Pin"
+                    }
+                ),
+                thread.display_title().to_owned(),
+                "Actions",
+                PaletteAction::TogglePin,
+            );
+            push(
+                "Archive thread".to_owned(),
+                thread.display_title().to_owned(),
+                "Actions",
+                PaletteAction::ToggleArchive,
+            );
+            if thread.is_busy() {
+                push(
+                    "Stop thread".to_owned(),
+                    thread.display_title().to_owned(),
+                    "Actions",
+                    PaletteAction::Stop,
+                );
+            }
+        }
+        push(
+            "Server connection".to_owned(),
+            "Change the URL or token".to_owned(),
+            "Actions",
+            PaletteAction::Server,
+        );
+        push(
+            "Disconnect".to_owned(),
+            "Close the current connection".to_owned(),
+            "Actions",
+            PaletteAction::Disconnect,
+        );
+
+        if let Some(shell) = &self.shell {
+            let mut threads: Vec<&t3_contracts::ThreadShell> = shell
+                .threads
+                .iter()
+                .filter(|thread| thread.archived_at.is_none() && thread.deleted_at.is_none())
+                .collect();
+            threads.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            for thread in threads
+                .into_iter()
+                .take(if query.is_empty() { 6 } else { 20 })
+            {
+                let project = shell
+                    .project(&thread.project_id)
+                    .map(|project| project.display_title().to_owned())
+                    .unwrap_or_default();
+                push(
+                    thread.display_title().to_owned(),
+                    project,
+                    "Threads",
+                    PaletteAction::OpenThread(thread.id.clone()),
+                );
+            }
+            for project in shell
+                .projects
+                .iter()
+                .filter(|project| project.archived_at.is_none())
+                .take(if query.is_empty() { 0 } else { 10 })
+            {
+                push(
+                    project.display_title().to_owned(),
+                    format!("New thread · {}", project.workspace_root),
+                    "Projects",
+                    PaletteAction::NewThreadIn(project.id.clone()),
+                );
+            }
+        }
+
+        if query.is_empty() {
+            return items;
+        }
+        items
+            .into_iter()
+            .filter(|item| {
+                item.title.to_lowercase().contains(&query)
+                    || item.hint.to_lowercase().contains(&query)
+                    || item.section.to_lowercase().contains(&query)
+            })
+            .take(12)
+            .collect()
+    }
+
+    pub fn run_palette_action(&mut self, action: PaletteAction) {
+        self.palette_open = false;
+        match action {
+            PaletteAction::NewThread => self.start_new_thread(),
+            PaletteAction::AddProject => self.start_add_project(),
+            PaletteAction::Home => self.go_home(),
+            PaletteAction::ToggleDiff => self.toggle_diff(),
+            PaletteAction::TogglePin => self.toggle_pin(),
+            PaletteAction::ToggleArchive => self.toggle_archive(),
+            PaletteAction::Stop => self.stop_thread(),
+            PaletteAction::Server => self.show_connect = true,
+            PaletteAction::Disconnect => self.disconnect(),
+            PaletteAction::OpenThread(thread_id) => {
+                self.open_thread(&thread_id);
+            }
+            PaletteAction::NewThreadIn(project_id) => self.start_new_thread_in(&project_id),
+        }
     }
 
     pub fn toggle_diff(&mut self) {
@@ -778,6 +990,11 @@ impl App {
         self.scene_home();
         self.providers = fixtures::providers();
         self.start_new_thread();
+    }
+
+    pub fn scene_palette(&mut self) {
+        self.scene_thread();
+        self.open_palette();
     }
 
     pub fn scene_thread_diff(&mut self) {

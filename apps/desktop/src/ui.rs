@@ -28,11 +28,134 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         root.child(main_layout(app, &p))
     };
-    if app.thread_menu {
+    let root = if app.thread_menu {
         root.child(thread_menu(app, &p))
     } else {
         root
+    };
+    if app.palette_open {
+        root.child(command_palette(app, &p))
+    } else {
+        root
     }
+}
+
+fn command_palette(app: &App, p: &Palette) -> El {
+    let items = app.palette_items();
+    let selected = app.palette_selected.min(items.len().saturating_sub(1));
+    let input = text_input(&app.palette_query, font(14.0, 400.0))
+        .key("palette-input")
+        .label("Command palette")
+        .placeholder("Search commands, threads, projects…", p.text_faint)
+        .color(p.text)
+        .w_full()
+        .h(50.0)
+        .padding(14.0)
+        .single_line()
+        .autofocus()
+        .on_edit(|s: &mut App| &mut s.palette_query)
+        .on_input_change(|s: &mut App, _| s.palette_selected = 0)
+        .on_submit(|s: &mut App, _| s.run_palette_selection());
+    let mut rows = col().w_full().gap(1.0).px(8.0).py(6.0);
+    if items.is_empty() {
+        rows = rows.child(
+            text("No matches")
+                .font(font(12.0, 400.0))
+                .color(p.text_faint)
+                .px(10.0)
+                .py(12.0),
+        );
+    }
+    for (index, item) in items.iter().enumerate() {
+        let is_selected = index == selected;
+        let action = item.action.clone();
+        rows = rows.child(
+            row()
+                .key(format!("palette-{index}"))
+                .role("button")
+                .label(item.title.clone())
+                .w_full()
+                .h(34.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if is_selected {
+                    p.selected
+                } else {
+                    Color::TRANSPARENT
+                })
+                .hover(p.hover)
+                .hit()
+                .on_press(move |s: &mut App| s.run_palette_action(action.clone()))
+                .child(dot(if is_selected { p.success } else { p.text_faint }, 5.0))
+                .child(
+                    text(item.title.clone())
+                        .font(font(12.5, 500.0))
+                        .color(p.text)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(
+                    text(format!("{} · {}", item.section, item.hint))
+                        .font(font(10.0, 400.0))
+                        .color(p.text_faint)
+                        .max_w(280.0)
+                        .truncate(),
+                ),
+        );
+    }
+    col()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .items_center()
+        .pt(90.0)
+        .fill(Color::BLACK.alpha(0.45))
+        .on_press(|_s: &mut App| {})
+        .child(
+            col()
+                .w(640.0)
+                .radius(12.0)
+                .fill(p.card)
+                .border(1.0, p.border)
+                .shadow(0.0, 28.0, Color::BLACK.alpha(0.45))
+                .child(input)
+                .child(divider(p))
+                .child(
+                    col()
+                        .key("palette-scroll")
+                        .w_full()
+                        .max_h(360.0)
+                        .scroll(ScrollSpec {
+                            stick_bottom: false,
+                        })
+                        .child(rows),
+                )
+                .child(divider(p))
+                .child(
+                    row()
+                        .w_full()
+                        .h(32.0)
+                        .px(14.0)
+                        .center_y()
+                        .child(
+                            text("↑↓ navigate · Enter run · Esc close")
+                                .font(font(10.0, 400.0))
+                                .color(p.text_faint)
+                                .grow(1.0),
+                        )
+                        .child(
+                            text(format!(
+                                "{} result{}",
+                                items.len(),
+                                if items.len() == 1 { "" } else { "s" }
+                            ))
+                            .font(font(10.0, 400.0))
+                            .color(p.text_faint),
+                        ),
+                ),
+        )
 }
 
 fn font(size: f32, weight: f32) -> TextStyle {
@@ -285,6 +408,7 @@ fn sidebar(app: &App, p: &Palette) -> El {
         .child(dot(status_color_of(app, p), 7.0))
         .child(text("T3 Code").font(font(13.0, 650.0)).color(p.text))
         .child(el().grow(1.0))
+        .child(action("⌘K", p, |s: &mut App| s.open_palette()))
         .child(action("Server", p, |s: &mut App| s.show_connect = true));
 
     let server = app

@@ -8,7 +8,33 @@ mod ui;
 use app::App;
 use rune::{AppSpec, Key, KeyEvent, Tx};
 
-fn on_key(app: &mut App, event: &KeyEvent, _tx: &mut Tx) -> bool {
+fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.is_command('k') {
+        app.open_palette();
+        tx.focus("palette-input", false);
+        return true;
+    }
+    if app.palette_open {
+        match event.key {
+            Key::Escape => {
+                app.close_palette();
+                return true;
+            }
+            Key::Up => {
+                app.move_palette(-1);
+                return true;
+            }
+            Key::Down => {
+                app.move_palette(1);
+                return true;
+            }
+            Key::Enter => {
+                app.run_palette_selection();
+                return true;
+            }
+            _ => {}
+        }
+    }
     match event.key {
         Key::Escape if app.thread_menu => {
             app.close_thread_menu();
@@ -38,7 +64,7 @@ fn main() {
     rune::run(AppSpec::<App> {
         min_size: Some((920.0, 620.0)),
         setup: Some(|s: &mut App, waker| s.setup(waker)),
-        poll: Some(|s: &mut App, _time: f64, _tx: &mut Tx| s.poll()),
+        poll: Some(|s: &mut App, _time: f64, tx: &mut Tx| s.poll(tx)),
         on_key: Some(on_key),
         scenes: &[
             ("connect", |s: &mut App| s.scene_connect()),
@@ -48,6 +74,7 @@ fn main() {
             ("thread", |s: &mut App| s.scene_thread()),
             ("thread-menu", |s: &mut App| s.scene_thread_menu()),
             ("thread-diff", |s: &mut App| s.scene_thread_diff()),
+            ("palette", |s: &mut App| s.scene_palette()),
         ],
         ..AppSpec::new("T3 Code", (1280.0, 840.0), App::new, ui::view)
     });

@@ -45,7 +45,7 @@ server, not just a fixture.
 | Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |
 | VCS + pull requests | planned | Status, branch switching, worktrees, PR links |
 | Search | partial | Sidebar thread search with snippets (`searchThreads`); project content search pending |
-| Command palette | planned | Commands, files, sessions |
+| Command palette | partial | Ctrl/Cmd+K over actions, threads, and projects; file search and keybinding hints pending |
 | Settings | planned | Server settings, provider auth, appearance, keybindings |
 | Notifications | planned | Running/settled/failed threads, actionable requests |
 | Themes | planned | T3 dark/light, custom themes |

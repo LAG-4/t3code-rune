@@ -29,6 +29,7 @@ Early, but alive against a real server:
 - [x] Add existing folders as projects (`projects.mutate`)
 - [x] Sidebar thread search with snippets (`orchestration.searchThreads`)
 - [x] Changes panel with a parsed, syntax-colored full-thread diff
+- [x] Command palette (Ctrl/Cmd+K) over commands, threads, and projects
 - [ ] Question cards, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
