@@ -2,7 +2,8 @@
 //! can be rendered and reviewed without a live server.
 
 use t3_contracts::{
-    Message, ProjectShell, ShellSnapshot, ThreadInfo, ThreadProjection, ThreadShell,
+    Message, ProjectShell, Provider, ProviderAuth, ProviderModel, ShellSnapshot, ThreadInfo,
+    ThreadProjection, ThreadShell,
 };
 
 fn iso(seconds_ago: i64) -> String {
@@ -196,4 +197,53 @@ pub fn projection(thread: &ThreadShell) -> ThreadProjection {
         updated_at: iso(60),
         ..ThreadProjection::default()
     }
+}
+
+fn provider(instance: &str, name: &str, auth: &str, models: &[(&str, &str, bool)]) -> Provider {
+    Provider {
+        instance_id: instance.to_owned(),
+        driver: instance.to_owned(),
+        display_name: Some(name.to_owned()),
+        enabled: true,
+        installed: true,
+        status: "ready".to_owned(),
+        auth: ProviderAuth {
+            status: auth.to_owned(),
+        },
+        models: models
+            .iter()
+            .map(|(slug, label, is_default)| ProviderModel {
+                slug: (*slug).to_owned(),
+                name: (*label).to_owned(),
+                is_default: *is_default,
+                ..ProviderModel::default()
+            })
+            .collect(),
+        ..Provider::default()
+    }
+}
+
+pub fn providers() -> Vec<Provider> {
+    vec![
+        provider(
+            "codex",
+            "Codex",
+            "authenticated",
+            &[
+                ("gpt-6-luna", "GPT-6 Luna", true),
+                ("gpt-6-sol", "GPT-6 Sol", false),
+                ("gpt-6-astra", "GPT-6 Astra", false),
+            ],
+        ),
+        provider(
+            "claudeAgent",
+            "Claude",
+            "authenticated",
+            &[
+                ("claude-sonnet-5-5", "Claude Sonnet 5.5", true),
+                ("claude-opus-5-5", "Claude Opus 5.5", false),
+            ],
+        ),
+        provider("cursor", "Cursor", "unauthenticated", &[]),
+    ]
 }

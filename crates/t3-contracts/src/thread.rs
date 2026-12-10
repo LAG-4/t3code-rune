@@ -325,10 +325,7 @@ mod tests {
         assert_eq!(projection.messages[0].text, "Hi 👋 there");
         assert!(!projection.messages[0].streaming);
 
-        let stale = TextDelta {
-            offset: 0,
-            ..delta
-        };
+        let stale = TextDelta { offset: 0, ..delta };
         assert!(!projection.apply_text_delta(&stale));
     }
 }

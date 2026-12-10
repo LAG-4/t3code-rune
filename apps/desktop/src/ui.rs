@@ -4,7 +4,7 @@ use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, row, text, text_input}
 use rune_kit::{Kit, Markdown, MarkdownStyle};
 use t3_contracts::{Message, ProjectShell, ThreadShell};
 
-use crate::app::{App, connection_label, relative_time, server_label};
+use crate::app::{App, NewThreadForm, connection_label, relative_time, server_label};
 use crate::theme::{Palette, palette, status_color, status_label};
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -207,7 +207,9 @@ fn main_layout(app: &App, p: &Palette) -> El {
     if !connected {
         content = content.child(reconnect_banner(app, p).key("reconnect-banner"));
     }
-    content = content.child(if app.selected.is_some() {
+    content = content.child(if let Some(form) = &app.new_thread {
+        new_thread_view(app, form, p)
+    } else if app.selected.is_some() {
         thread_view(app, p)
     } else {
         home(app, p)
@@ -313,6 +315,21 @@ fn sidebar(app: &App, p: &Palette) -> El {
         .fill(p.sidebar)
         .border_sides([0.0, 1.0, 0.0, 0.0], p.border)
         .child(header)
+        .child(
+            row().w_full().shrink_by(0.0).px(8.0).pt(8.0).child(
+                el().key("new-thread")
+                    .role("button")
+                    .label("New thread")
+                    .w_full()
+                    .h(30.0)
+                    .center()
+                    .radius(6.0)
+                    .fill(p.card)
+                    .hover(p.selected)
+                    .child(text("+  New thread").font(font(12.0, 550.0)).color(p.text))
+                    .on_press(|s: &mut App| s.start_new_thread()),
+            ),
+        )
         .child(
             col()
                 .key("sidebar-scroll")
@@ -622,6 +639,267 @@ fn project_row(project: &ProjectShell, count: usize, p: &Palette) -> El {
         )
 }
 
+fn new_thread_view(app: &App, form: &NewThreadForm, p: &Palette) -> El {
+    let shell = app.shell.as_ref();
+    let projects = shell
+        .map(|shell| shell.projects.clone())
+        .unwrap_or_default();
+
+    let mut body = col().w_full().gap(20.0).padding(24.0);
+    body = body.child(section_title("Project", p));
+    let mut project_list = col().w_full().gap(2.0);
+    for project in &projects {
+        let selected = form.project_id == project.id;
+        let id = project.id.clone();
+        project_list = project_list.child(
+            row()
+                .key(format!("pick-project-{}", project.id))
+                .role("button")
+                .label(project.display_title().to_owned())
+                .w_full()
+                .h(34.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if selected { p.selected } else { p.card })
+                .hover(p.selected)
+                .hit()
+                .on_press(move |s: &mut App| s.select_project(&id))
+                .child(dot(if selected { p.success } else { p.text_faint }, 5.0))
+                .child(
+                    text(project.display_title().to_owned())
+                        .font(font(12.5, 550.0))
+                        .color(p.text),
+                )
+                .child(
+                    text(project.workspace_root.clone())
+                        .font(font(10.5, 400.0).mono())
+                        .color(p.text_faint)
+                        .grow(1.0)
+                        .truncate(),
+                ),
+        );
+    }
+    if projects.is_empty() {
+        project_list = project_list.child(
+            text("No projects yet. Add one with `t3 project add <path>`.")
+                .font(font(12.0, 400.0))
+                .color(p.text_dim)
+                .w_full()
+                .wrap(),
+        );
+    }
+    body = body.child(project_list);
+    body = body.child(section_title("Model", p));
+
+    let usable: Vec<&t3_contracts::Provider> = app
+        .providers
+        .iter()
+        .filter(|provider| provider.usable())
+        .collect();
+    let mut models = col().w_full().gap(10.0);
+    for provider in &usable {
+        let mut group = col().w_full().gap(2.0).child(
+            row()
+                .w_full()
+                .h(26.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text(provider.display_name().to_owned())
+                        .font(font(11.5, 650.0).tracking(0.3))
+                        .color(p.text_dim)
+                        .grow(1.0),
+                )
+                .child(
+                    text(provider.auth.status.clone())
+                        .font(font(10.5, 400.0))
+                        .color(p.text_faint),
+                ),
+        );
+        for model in provider.runnable_models() {
+            let selected = form.model.as_ref().is_some_and(|selection| {
+                selection.instance_id == provider.instance_id && selection.model == model.slug
+            });
+            let instance_id = provider.instance_id.clone();
+            let slug = model.slug.clone();
+            group = group.child(
+                row()
+                    .key(format!(
+                        "pick-model-{}-{}",
+                        provider.instance_id, model.slug
+                    ))
+                    .role("button")
+                    .label(model.display_name().to_owned())
+                    .w_full()
+                    .h(32.0)
+                    .px(10.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(if selected { p.selected } else { p.card })
+                    .hover(p.selected)
+                    .hit()
+                    .on_press(move |s: &mut App| s.select_model(&instance_id, &slug))
+                    .child(dot(if selected { p.success } else { p.text_faint }, 5.0))
+                    .child(
+                        text(model.display_name().to_owned())
+                            .font(font(12.5, 500.0))
+                            .color(p.text)
+                            .grow(1.0)
+                            .truncate(),
+                    )
+                    .child(
+                        text(model.slug.clone())
+                            .font(font(10.5, 400.0).mono())
+                            .color(p.text_faint),
+                    ),
+            );
+        }
+        models = models.child(group);
+    }
+    if usable.is_empty() {
+        models = models.child(
+            text(
+                "No signed-in providers yet. Sign in from T3 Code, or run `t3 auth` for the \
+                 provider you want to use here.",
+            )
+            .font(font(12.0, 400.0))
+            .color(p.text_dim)
+            .w_full()
+            .wrap(),
+        );
+    }
+    body = body.child(models);
+
+    let prompt = text_input(&form.prompt, font(13.5, 400.0))
+        .key("new-thread-prompt")
+        .label("First message")
+        .placeholder(
+            "What should the agent work on?  (Enter to create)",
+            p.text_faint,
+        )
+        .color(p.text)
+        .grow(1.0)
+        .h(74.0)
+        .padding(12.0)
+        .radius(10.0)
+        .fill(p.composer)
+        .border(1.0, p.border)
+        .on_edit(|s: &mut App| {
+            s.new_thread
+                .as_mut()
+                .map(|form| &mut form.prompt)
+                .expect("a new-thread form")
+        })
+        .on_submit(|s: &mut App, _| s.create_thread());
+    let can_create = !form.submitting
+        && !form.prompt.text.trim().is_empty()
+        && form.model.is_some()
+        && !form.project_id.is_empty();
+    let create = el()
+        .key("create-thread")
+        .role("button")
+        .label("Create thread")
+        .h(40.0)
+        .px(16.0)
+        .center()
+        .radius(8.0)
+        .fill(if can_create { p.primary } else { p.selected })
+        .hover(if can_create {
+            p.primary.mix(Color::WHITE, 0.1)
+        } else {
+            p.selected
+        })
+        .child(
+            text(if form.submitting {
+                "Creating…"
+            } else {
+                "Create thread"
+            })
+            .font(font(12.5, 600.0))
+            .color(if can_create {
+                p.on_primary
+            } else {
+                p.text_faint
+            }),
+        )
+        .on_press(|s: &mut App| s.create_thread());
+
+    let error = form
+        .error
+        .clone()
+        .map(|message| {
+            text(message)
+                .font(font(11.5, 500.0))
+                .color(p.danger)
+                .w_full()
+                .wrap()
+        })
+        .unwrap_or_else(|| {
+            text("Runs in the project folder (no worktree).")
+                .font(font(11.0, 400.0))
+                .color(p.text_faint)
+                .grow(1.0)
+        });
+
+    col()
+        .key("new-thread")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .grow(1.0)
+        .child(
+            row()
+                .w_full()
+                .h(56.0)
+                .shrink_by(0.0)
+                .px(16.0)
+                .gap(10.0)
+                .center_y()
+                .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+                .child(action("‹", p, |s: &mut App| s.cancel_new_thread()))
+                .child(
+                    text("New thread")
+                        .font(font(13.0, 600.0))
+                        .color(p.text)
+                        .grow(1.0),
+                )
+                .child(action("Cancel", p, |s: &mut App| s.cancel_new_thread())),
+        )
+        .child(
+            col()
+                .key("new-thread-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(body),
+        )
+        .child(
+            col()
+                .w_full()
+                .shrink_by(0.0)
+                .px(18.0)
+                .pt(8.0)
+                .pb(16.0)
+                .gap(8.0)
+                .child(row().w_full().child(error))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .items_end()
+                        .child(prompt)
+                        .child(create),
+                ),
+        )
+}
+
 fn thread_view(app: &App, p: &Palette) -> El {
     let thread = app.selected_thread().cloned();
     col()
@@ -914,7 +1192,6 @@ fn composer(app: &App, p: &Palette) -> El {
         .child(row().w_full().gap(8.0).items_end().child(input).child(send))
         .child(row().w_full().gap(8.0).child(detail))
 }
-
 
 fn markdown_message(source: &str, streaming: bool, p: &Palette) -> El {
     let kit = Kit::neutral(!p.dark);

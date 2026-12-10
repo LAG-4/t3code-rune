@@ -9,6 +9,7 @@ pub const SUBSCRIBE_THREAD: &str = "orchestration.subscribeThread";
 pub const GET_THREAD_PROJECTION: &str = "orchestration.getThreadProjection";
 pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 pub const LAUNCH_THREAD: &str = "orchestration.launchThread";
+pub const GET_SERVER_CONFIG: &str = "server.getConfig";
 
 /// A fresh entity id. T3 Code ids are opaque non-empty strings; UUIDs are what its clients mint.
 pub fn new_id() -> String {
@@ -69,6 +70,75 @@ pub fn dispatch_result_sequence(value: &Value) -> Option<u64> {
     value.get("sequence").and_then(Value::as_u64)
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceStrategy {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitialMessage<'a> {
+    message_id: &'a str,
+    text: &'a str,
+    attachments: [Value; 0],
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LaunchThread<'a> {
+    command_id: &'a str,
+    creation_source: &'static str,
+    thread_id: &'a str,
+    project_id: &'a str,
+    title: &'a str,
+    generate_title: bool,
+    model_selection: &'a crate::server::ModelSelection,
+    runtime_mode: &'static str,
+    interaction_mode: &'static str,
+    workspace_strategy: WorkspaceStrategy,
+    initial_message: InitialMessage<'a>,
+}
+
+/// Starts a thread in the project's root checkout with its first user message.
+pub fn launch_thread(
+    command_id: &str,
+    thread_id: &str,
+    message_id: &str,
+    project_id: &str,
+    title: &str,
+    text: &str,
+    model: &crate::server::ModelSelection,
+) -> Value {
+    serde_json::to_value(LaunchThread {
+        command_id,
+        creation_source: "web",
+        thread_id,
+        project_id,
+        title,
+        generate_title: false,
+        model_selection: model,
+        runtime_mode: "full-access",
+        interaction_mode: "default",
+        workspace_strategy: WorkspaceStrategy { kind: "root" },
+        initial_message: InitialMessage {
+            message_id,
+            text,
+            attachments: [],
+        },
+    })
+    .expect("launchThread serializes")
+}
+
+/// The thread id a successful `launchThread` returns.
+pub fn launch_result_thread_id(value: &Value) -> Option<String> {
+    value
+        .get("threadId")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +158,28 @@ mod tests {
                 "text": "Hello",
                 "attachments": [],
                 "dispatchMode": {"type": "start_immediately"}
+            })
+        );
+    }
+
+    #[test]
+    fn a_launch_thread_payload_matches_the_contract_fields() {
+        let model = crate::server::ModelSelection::new("codex", "gpt-6-luna");
+        let command = launch_thread("c1", "t1", "m1", "p1", "Hello", "Hi there", &model);
+        assert_eq!(
+            command,
+            json!({
+                "commandId": "c1",
+                "creationSource": "web",
+                "threadId": "t1",
+                "projectId": "p1",
+                "title": "Hello",
+                "generateTitle": false,
+                "modelSelection": {"instanceId": "codex", "model": "gpt-6-luna"},
+                "runtimeMode": "full-access",
+                "interactionMode": "default",
+                "workspaceStrategy": {"type": "root"},
+                "initialMessage": {"messageId": "m1", "text": "Hi there", "attachments": []}
             })
         );
     }

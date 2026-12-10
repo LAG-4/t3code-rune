@@ -6,11 +6,13 @@
 
 pub mod command;
 pub mod rpc;
+pub mod server;
 pub mod shell;
 pub mod thread;
 
 pub use command::*;
 pub use rpc::*;
+pub use server::*;
 pub use shell::*;
 pub use thread::*;
 

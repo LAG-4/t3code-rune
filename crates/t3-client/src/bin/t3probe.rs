@@ -178,6 +178,21 @@ fn main() {
                     }
                 }
                 Event::Sent { sequence, .. } => println!("sent (sequence {sequence:?})"),
+                Event::ThreadLaunched { thread_id } => println!("launched thread {thread_id}"),
+                Event::Providers(catalog) => {
+                    for provider in catalog
+                        .providers
+                        .iter()
+                        .filter(|provider| provider.usable())
+                    {
+                        println!(
+                            "provider {} ({}) — {} model(s)",
+                            provider.display_name(),
+                            provider.auth.status,
+                            provider.runnable_models().count()
+                        );
+                    }
+                }
                 Event::Stopped { .. } => println!("stop accepted"),
                 Event::Error { operation, message } => {
                     eprintln!("[error] {operation}: {message}");

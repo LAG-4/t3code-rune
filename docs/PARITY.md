@@ -38,7 +38,8 @@ server, not just a fixture.
 
 | Surface | Status | Notes |
 | --- | --- | --- |
-| New thread | planned | `launchThread`, model + mode pickers, worktree strategy |
+| New thread | partial | `launchThread` with project, provider/model, first message; root checkout only, no worktree/modifier options yet |
+| Provider catalog | partial | `server.getConfig` providers/models and auth status for the picker |
 | Projects | planned | Add/remove/rename, colours/icons, scripts, tracked folders |
 | File tree + viewer | planned | `projects.listEntries`, search, write, previews |
 | Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |

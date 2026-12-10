@@ -45,6 +45,15 @@ pub enum Command {
     StopThread {
         thread_id: String,
     },
+    /// Start a thread in a project's root checkout with its first message.
+    LaunchThread {
+        project_id: String,
+        title: String,
+        text: String,
+        model: t3_contracts::ModelSelection,
+    },
+    /// Refetch the provider catalog.
+    RefreshProviders,
 }
 
 /// Where a connection is in its lifecycle.
@@ -95,6 +104,12 @@ pub enum Event {
         message_id: String,
         sequence: Option<u64>,
     },
+    /// A thread was launched; the shell will also update.
+    ThreadLaunched {
+        thread_id: String,
+    },
+    /// The server's providers and models.
+    Providers(t3_contracts::ProviderCatalog),
     /// A stop request was accepted.
     Stopped {
         thread_id: String,

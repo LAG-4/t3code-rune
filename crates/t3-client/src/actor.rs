@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use t3_contracts::{
-    ClientMessage, DISPATCH_COMMAND, Exit, GET_THREAD_PROJECTION, RequestId, SUBSCRIBE_SHELL,
-    SUBSCRIBE_THREAD, ServerMessage, ThreadProjection, dispatch_result_sequence, error_tag,
-    failure_error, failure_message, message_dispatch, new_id, parse_shell_event,
-    parse_thread_event, thread_stop,
+    ClientMessage, DISPATCH_COMMAND, Exit, GET_SERVER_CONFIG, GET_THREAD_PROJECTION, LAUNCH_THREAD,
+    ProviderCatalog, RequestId, SUBSCRIBE_SHELL, SUBSCRIBE_THREAD, ServerMessage, ThreadProjection,
+    dispatch_result_sequence, error_tag, failure_error, failure_message, message_dispatch, new_id,
+    parse_shell_event, parse_thread_event, thread_stop,
 };
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
@@ -50,6 +50,8 @@ enum Pending {
     Stop {
         thread_id: String,
     },
+    ServerConfig,
+    LaunchThread,
 }
 
 #[derive(Clone)]
@@ -187,6 +189,35 @@ impl Actor {
                 self.request(DISPATCH_COMMAND, payload, Pending::Stop { thread_id })
                     .await;
             }
+            Command::LaunchThread {
+                project_id,
+                title,
+                text,
+                model,
+            } => {
+                let text = text.trim();
+                if text.is_empty() {
+                    return;
+                }
+                let command_id = new_id();
+                let thread_id = new_id();
+                let message_id = new_id();
+                let payload = t3_contracts::launch_thread(
+                    &command_id,
+                    &thread_id,
+                    &message_id,
+                    &project_id,
+                    &title,
+                    text,
+                    &model,
+                );
+                self.request(LAUNCH_THREAD, payload, Pending::LaunchThread)
+                    .await;
+            }
+            Command::RefreshProviders => {
+                self.request(GET_SERVER_CONFIG, json!({}), Pending::ServerConfig)
+                    .await;
+            }
         }
     }
 
@@ -287,6 +318,8 @@ impl Actor {
         );
         self.spawn_reader(epoch, stream);
         self.subscribe_shell().await;
+        self.request(GET_SERVER_CONFIG, json!({}), Pending::ServerConfig)
+            .await;
         if let Some(thread_id) = self.open_thread.clone() {
             self.subscribe_thread(&thread_id).await;
         }
@@ -455,6 +488,34 @@ impl Actor {
                         Ok(_) => self.shared.push(Event::Stopped { thread_id }),
                         Err(message) => self.shared.push(Event::Error {
                             operation: "stop thread".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::ServerConfig => match exit.into_result() {
+                        Ok(value) => match serde_json::from_value::<ProviderCatalog>(value) {
+                            Ok(catalog) => self.shared.push(Event::Providers(catalog)),
+                            Err(error) => self.shared.push(Event::Error {
+                                operation: "providers".to_owned(),
+                                message: format!("Could not decode providers: {error}"),
+                            }),
+                        },
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "providers".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::LaunchThread => match exit.into_result() {
+                        Ok(value) => match t3_contracts::launch_result_thread_id(&value) {
+                            Some(thread_id) => {
+                                self.shared.push(Event::ThreadLaunched { thread_id })
+                            }
+                            None => self.shared.push(Event::Error {
+                                operation: "new thread".to_owned(),
+                                message: "The server did not return a thread id".to_owned(),
+                            }),
+                        },
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "new thread".to_owned(),
                             message,
                         }),
                     },

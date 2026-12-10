@@ -2,7 +2,9 @@
 
 use rune::TextEdit;
 use t3_client::{Client, Command, ConnectionState, Event, Status, Waker, apply_shell_event};
-use t3_contracts::{ShellEvent, ShellSnapshot, ThreadEvent, ThreadProjection};
+use t3_contracts::{
+    ModelSelection, Provider, ShellEvent, ShellSnapshot, ThreadEvent, ThreadProjection,
+};
 
 use crate::fixtures;
 
@@ -11,6 +13,14 @@ pub struct ConnectForm {
     pub url: TextEdit,
     pub token: TextEdit,
     pub error: Option<String>,
+}
+
+pub struct NewThreadForm {
+    pub project_id: String,
+    pub prompt: TextEdit,
+    pub model: Option<ModelSelection>,
+    pub error: Option<String>,
+    pub submitting: bool,
 }
 
 pub struct App {
@@ -27,6 +37,8 @@ pub struct App {
     pub pending_send: Option<String>,
     pub notice: Option<String>,
     pub boot: Option<(String, String)>,
+    pub providers: Vec<Provider>,
+    pub new_thread: Option<NewThreadForm>,
 }
 
 impl App {
@@ -61,6 +73,8 @@ impl App {
             pending_send: None,
             notice: None,
             boot,
+            providers: Vec::new(),
+            new_thread: None,
         }
     }
 
@@ -157,10 +171,39 @@ impl App {
             Event::Sent { .. } => {
                 self.pending_send = None;
             }
+            Event::Providers(catalog) => {
+                self.providers = catalog.providers;
+                if self
+                    .new_thread
+                    .as_ref()
+                    .is_some_and(|form| form.model.is_none())
+                {
+                    let project_id = self
+                        .new_thread
+                        .as_ref()
+                        .map(|form| form.project_id.clone())
+                        .unwrap_or_default();
+                    let model = self.default_model_for(&project_id);
+                    if let Some(form) = &mut self.new_thread {
+                        form.model = model;
+                    }
+                }
+            }
+            Event::ThreadLaunched { thread_id } => {
+                self.new_thread = None;
+                self.open_thread(&thread_id);
+            }
             Event::Stopped { .. } => {
                 self.notice = Some("Stopped the run".to_owned());
             }
             Event::Error { operation, message } => {
+                if operation == "new thread" {
+                    if let Some(form) = &mut self.new_thread {
+                        form.submitting = false;
+                        form.error = Some(message);
+                    }
+                    return;
+                }
                 if operation == "send message" {
                     if let Some(text) = self.pending_send.take() {
                         if self.composer.text.is_empty() {
@@ -219,6 +262,122 @@ impl App {
         });
     }
 
+    pub fn start_new_thread(&mut self) {
+        let Some(shell) = &self.shell else {
+            return;
+        };
+        let Some(project) = shell
+            .projects
+            .iter()
+            .find(|project| project.archived_at.is_none())
+            .cloned()
+        else {
+            self.notice = Some("Add a project before starting a thread".to_owned());
+            return;
+        };
+        let model = self
+            .default_model_for(&project.id)
+            .or_else(|| pick_catalog_model(&self.providers));
+        self.new_thread = Some(NewThreadForm {
+            project_id: project.id,
+            prompt: TextEdit::new(""),
+            model,
+            error: None,
+            submitting: false,
+        });
+        self.notice = None;
+    }
+
+    pub fn cancel_new_thread(&mut self) {
+        self.new_thread = None;
+    }
+
+    pub fn select_project(&mut self, project_id: &str) {
+        if !self
+            .new_thread
+            .as_ref()
+            .is_some_and(|form| form.project_id != project_id)
+        {
+            return;
+        }
+        let model = self.default_model_for(project_id);
+        if let Some(form) = &mut self.new_thread {
+            form.project_id = project_id.to_owned();
+            form.model = model;
+            form.error = None;
+        }
+    }
+
+    pub fn select_model(&mut self, instance_id: &str, model: &str) {
+        if let Some(form) = &mut self.new_thread {
+            form.model = Some(ModelSelection::new(instance_id, model));
+            form.error = None;
+        }
+    }
+
+    pub fn create_thread(&mut self) {
+        let Some(form) = &mut self.new_thread else {
+            return;
+        };
+        let text = form.prompt.text.trim().to_owned();
+        if text.is_empty() {
+            form.error = Some("Write the first prompt".to_owned());
+            return;
+        }
+        let Some(model) = form.model.clone() else {
+            form.error = Some("Choose a provider and model".to_owned());
+            return;
+        };
+        if form.project_id.is_empty() {
+            form.error = Some("Choose a project".to_owned());
+            return;
+        }
+        let title = text
+            .lines()
+            .next()
+            .unwrap_or("New thread")
+            .chars()
+            .take(72)
+            .collect::<String>();
+        form.submitting = true;
+        form.error = None;
+        self.client.send(Command::LaunchThread {
+            project_id: form.project_id.clone(),
+            title,
+            text,
+            model,
+        });
+    }
+
+    fn default_model_for(&self, project_id: &str) -> Option<ModelSelection> {
+        if let Some(shell) = &self.shell {
+            if let Some(project) = shell.project(project_id) {
+                if let Some(model) = project
+                    .default_model_selection
+                    .as_ref()
+                    .and_then(parse_model_selection)
+                {
+                    return Some(model);
+                }
+            }
+            if let Some(thread) = shell
+                .threads
+                .iter()
+                .filter(|thread| thread.project_id == project_id)
+                .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+            {
+                if let Some(model) = thread
+                    .model_selection
+                    .as_ref()
+                    .and_then(parse_model_selection)
+                {
+                    return Some(model);
+                }
+            }
+        }
+        pick_catalog_model(&self.providers)
+    }
+
     pub fn go_home(&mut self) {
         self.selected = None;
         self.projection = None;
@@ -266,6 +425,12 @@ impl App {
         self.status.state = ConnectionState::Connected;
         self.status.url = Some("http://127.0.0.1:3773".to_owned());
         self.status.detail = None;
+    }
+
+    pub fn scene_new_thread(&mut self) {
+        self.scene_home();
+        self.providers = fixtures::providers();
+        self.start_new_thread();
     }
 
     pub fn scene_thread(&mut self) {
@@ -335,4 +500,24 @@ pub fn relative_time(iso: &str) -> String {
     } else {
         then.format("%b %-d, %Y").to_string()
     }
+}
+
+fn parse_model_selection(value: &serde_json::Value) -> Option<ModelSelection> {
+    let instance_id = value
+        .get("instanceId")
+        .or_else(|| value.get("provider"))
+        .and_then(serde_json::Value::as_str)?;
+    let model = value.get("model").and_then(serde_json::Value::as_str)?;
+    Some(ModelSelection::new(instance_id, model))
+}
+
+fn pick_catalog_model(providers: &[Provider]) -> Option<ModelSelection> {
+    for provider in providers.iter().filter(|provider| provider.usable()) {
+        let model = provider
+            .runnable_models()
+            .find(|model| model.is_default)
+            .or_else(|| provider.runnable_models().next())?;
+        return Some(ModelSelection::new(&provider.instance_id, &model.slug));
+    }
+    None
 }
