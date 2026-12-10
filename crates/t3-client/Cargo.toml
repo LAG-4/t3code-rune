@@ -1,0 +1,21 @@
+[package]
+name = "t3-client"
+description = "T3 Code WebSocket client: Effect RPC transport, subscriptions, reconnect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+t3-contracts = { path = "../t3-contracts" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
+futures-util = { workspace = true }
+url = { workspace = true }
+
+[[bin]]
+name = "t3probe"
+path = "src/bin/t3probe.rs"
