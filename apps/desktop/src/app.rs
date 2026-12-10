@@ -341,29 +341,32 @@ impl App {
     }
 
     pub fn start_new_thread(&mut self) {
-        let Some(shell) = &self.shell else {
-            return;
-        };
-        let Some(project) = shell
-            .projects
-            .iter()
-            .find(|project| project.archived_at.is_none())
-            .cloned()
-        else {
+        let Some(project_id) = self.shell.as_ref().and_then(|shell| {
+            shell
+                .projects
+                .iter()
+                .find(|project| project.archived_at.is_none())
+                .map(|project| project.id.clone())
+        }) else {
             self.notice = Some("Add a project before starting a thread".to_owned());
             return;
         };
+        self.start_new_thread_in(&project_id);
+    }
+
+    pub fn start_new_thread_in(&mut self, project_id: &str) {
         let model = self
-            .default_model_for(&project.id)
+            .default_model_for(project_id)
             .or_else(|| pick_catalog_model(&self.providers));
         self.new_thread = Some(NewThreadForm {
-            project_id: project.id,
+            project_id: project_id.to_owned(),
             prompt: TextEdit::new(""),
             model,
             runtime_mode: "full-access".to_owned(),
             error: None,
             submitting: false,
         });
+        self.add_project = None;
         self.notice = None;
     }
 

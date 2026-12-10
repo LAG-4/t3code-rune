@@ -14,7 +14,7 @@ server, not just a fixture.
 | Direct connection + bearer auth | done | `Authorization: Bearer`, `/ws` handshake, query parameters |
 | RPC envelope | done | Request/Chunk/Exit/Ack/Interrupt/Ping, authorization failures |
 | Shell subscription | done | Snapshot, thread/project updates, removals, enrichment snapshot |
-| Sidebar | done | Grouped by project, pinned first, live updates |
+| Sidebar | done | Grouped by project (including empty ones), pinned first, live updates, per-project new thread |
 | Thread projection | done | Initial `subscribeThread` snapshot + debounced refetch on domain events |
 | Timeline | partial | Messages and turn-item rows: reasoning, commands/output, file changes, errors, notices, plans, subagents; diffs and full bodies pending |
 | Composer (send) | done | `message.dispatch`, Enter to send, Shift+Enter newline |

@@ -411,7 +411,7 @@ fn grouped(shell: &t3_contracts::ShellSnapshot) -> Vec<(ProjectShell, Vec<Thread
                 .cmp(&a.pinned_at.is_some())
                 .then_with(|| b.updated_at.cmp(&a.updated_at))
         });
-        if !threads.is_empty() {
+        if project.archived_at.is_none() {
             groups.push((project, threads));
         }
     }
@@ -419,6 +419,7 @@ fn grouped(shell: &t3_contracts::ShellSnapshot) -> Vec<(ProjectShell, Vec<Thread
 }
 
 fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
+    let id = project.id.clone();
     row()
         .key(format!("project-header-{}", project.id))
         .w_full()
@@ -437,6 +438,16 @@ fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
             text(count.to_string())
                 .font(font(10.5, 500.0))
                 .color(p.text_faint),
+        )
+        .child(
+            el().role("button")
+                .label(format!("New thread in {}", project.display_title()))
+                .size(20.0, 20.0)
+                .center()
+                .radius(4.0)
+                .hover(p.hover)
+                .child(text("+").font(font(13.0, 600.0)).color(p.text_faint))
+                .on_press(move |s: &mut App| s.start_new_thread_in(&id)),
         )
 }
 
@@ -634,8 +645,11 @@ fn recent_row(app: &App, thread: &ThreadShell, project: &str, p: &Palette) -> El
 }
 
 fn project_row(project: &ProjectShell, count: usize, p: &Palette) -> El {
+    let id = project.id.clone();
     row()
         .key(format!("project-{}", project.id))
+        .role("button")
+        .label(project.display_title().to_owned())
         .w_full()
         .h(40.0)
         .px(12.0)
@@ -643,6 +657,9 @@ fn project_row(project: &ProjectShell, count: usize, p: &Palette) -> El {
         .center_y()
         .radius(8.0)
         .fill(p.card)
+        .hover(p.selected)
+        .hit()
+        .on_press(move |s: &mut App| s.start_new_thread_in(&id))
         .child(
             text(project.display_title().to_owned())
                 .font(font(12.5, 550.0))
