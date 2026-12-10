@@ -1,10 +1,11 @@
 //! The Rune surface: connect card, sidebar, home, thread timeline, and composer.
 
-use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, el, row, text, text_input};
+use rune::{Color, Cx, El, GrowthSpec, ScrollSpec, TextStyle, Tx, col, el, row, text, text_input};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use t3_contracts::{Message, PlanStep, ProjectShell, ThreadShell, TurnItem};
+use t3_contracts::{Message, PlanStep, ProjectShell, ThreadProjection, ThreadShell, TurnItem};
 
 use crate::app::{
     AddProjectForm, App, NewThreadForm, connection_label, relative_time, server_label,
@@ -1686,47 +1687,26 @@ fn timeline(app: &App, p: &Palette) -> El {
             ),
         );
     } else if let Some(projection) = &app.projection {
-        let mut used: HashSet<String> = HashSet::new();
-        let mut items: Vec<&TurnItem> = projection.turn_items.iter().collect();
-        items.sort_by_key(|item| item.ordinal);
-        let mut rows = 0;
-        for item in items {
-            match item.kind.as_str() {
-                "user_message" | "assistant_message" => {
-                    let message = item.message_id.as_ref().and_then(|id| {
-                        projection.messages.iter().find(|message| &message.id == id)
-                    });
-                    if let Some(message) = message {
-                        used.insert(message.id.clone());
-                        inner = inner.child(message_view(message, p));
-                        rows += 1;
-                    } else if let Some(text) =
-                        item.text.as_deref().filter(|text| !text.trim().is_empty())
-                    {
-                        inner = inner.child(item_body(item, text, p));
-                        rows += 1;
-                    }
-                }
-                "checkpoint" => {}
-                "approval_request" | "user_input_request"
-                    if matches!(
-                        item.status.as_str(),
-                        "completed" | "cancelled" | "failed" | "interrupted"
-                    ) => {}
-                _ => {
-                    inner = inner.child(turn_item_view(app, item, p));
-                    rows += 1;
-                }
-            }
-        }
-        for message in projection.visible_messages() {
-            if !used.contains(&message.id) {
-                inner = inner.child(message_view(message, p));
-                rows += 1;
-            }
-        }
-        if rows == 0 {
+        let rows = timeline_rows(projection);
+        if rows.is_empty() {
             inner = inner.child(empty_thread(app, p));
+        } else {
+            let keys = Rc::new(rows);
+            let rows = Rc::clone(&keys);
+            let palette = *p;
+            inner = inner
+                .key(format!("timeline-rows-{}", projection.thread.id))
+                .growth(GrowthSpec::default())
+                .virtual_rows(
+                    keys.len(),
+                    94.0,
+                    move |_: &App, index| keys[index].0.clone().into(),
+                    move |app: &App, index| {
+                        app.projection.as_ref().map_or_else(el, |projection| {
+                            rows[index].1.view(app, projection, &palette)
+                        })
+                    },
+                );
         }
     } else {
         inner = inner.child(empty_thread(app, p));
@@ -1740,6 +1720,78 @@ fn timeline(app: &App, p: &Palette) -> El {
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_edge_fade(28.0)
         .child(col().w_full().px(12.0).items_center().child(inner))
+}
+
+enum TimelineRow {
+    Message(usize),
+    ItemMessage(usize),
+    Item(usize),
+}
+
+impl TimelineRow {
+    fn view(&self, app: &App, projection: &ThreadProjection, p: &Palette) -> El {
+        match *self {
+            Self::Message(index) => message_view(&projection.messages[index], p),
+            Self::ItemMessage(index) => {
+                let item = &projection.turn_items[index];
+                item_body(item, item.text.as_deref().unwrap_or_default(), p)
+            }
+            Self::Item(index) => turn_item_view(app, &projection.turn_items[index], p),
+        }
+    }
+}
+
+fn timeline_rows(projection: &ThreadProjection) -> Vec<(String, TimelineRow)> {
+    let mut by_id = HashMap::with_capacity(projection.messages.len());
+    for (index, message) in projection.messages.iter().enumerate() {
+        by_id.entry(message.id.as_str()).or_insert(index);
+    }
+    let mut used = HashSet::new();
+    let mut items: Vec<_> = projection.turn_items.iter().enumerate().collect();
+    items.sort_by_key(|(_, item)| item.ordinal);
+    let mut rows = Vec::with_capacity(items.len());
+    for (index, item) in items {
+        let row = match item.kind.as_str() {
+            "user_message" | "assistant_message" => {
+                if let Some(&message_index) =
+                    item.message_id.as_deref().and_then(|id| by_id.get(id))
+                {
+                    used.insert(projection.messages[message_index].id.as_str());
+                    TimelineRow::Message(message_index)
+                } else if item
+                    .text
+                    .as_deref()
+                    .is_some_and(|text| !text.trim().is_empty())
+                {
+                    TimelineRow::ItemMessage(index)
+                } else {
+                    continue;
+                }
+            }
+            "checkpoint" => continue,
+            "approval_request" | "user_input_request"
+                if matches!(
+                    item.status.as_str(),
+                    "completed" | "cancelled" | "failed" | "interrupted"
+                ) =>
+            {
+                continue;
+            }
+            _ => TimelineRow::Item(index),
+        };
+        rows.push((format!("turn-item-{}", item.id), row));
+    }
+    for (index, message) in projection.messages.iter().enumerate() {
+        if !used.contains(message.id.as_str())
+            && !(message.streaming && message.text.trim().is_empty())
+        {
+            rows.push((
+                format!("unlinked-message-{}", message.id),
+                TimelineRow::Message(index),
+            ));
+        }
+    }
+    rows
 }
 
 fn empty_thread(_app: &App, p: &Palette) -> El {
