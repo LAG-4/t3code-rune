@@ -16,7 +16,7 @@ server, not just a fixture.
 | Shell subscription | done | Snapshot, thread/project updates, removals, enrichment snapshot |
 | Sidebar | done | Grouped by project, pinned first, live updates |
 | Thread projection | done | Initial `subscribeThread` snapshot + debounced refetch on domain events |
-| Timeline (messages) | partial | User/assistant/system text; no markdown, tool rows, plans, or diffs yet |
+| Timeline | partial | Messages and turn-item rows: reasoning, commands/output, file changes, errors, notices, plans, subagents; diffs and full bodies pending |
 | Composer (send) | done | `message.dispatch`, Enter to send, Shift+Enter newline |
 | Stop a run | done | `thread.stop` |
 | Reconnect | done | Backoff, resubscribe shell and open thread, auth stops retrying |
@@ -25,12 +25,12 @@ server, not just a fixture.
 
 | Surface | Status | Notes |
 | --- | --- | --- |
-| Domain-event reducer | partial | `message.updated` upserts; turn items, plans, runs, and requests still unapplied |
+| Domain-event reducer | partial | `message.updated` and `turn-item.updated` upsert; runs, plans, and requests still unapplied |
 | Streaming text deltas | partial | `text-delta` on `message` targets (UTF-16 offsets, `done`); turn-item and plan targets pending |
 | Markdown rendering | done | `rune-kit` Markdown: headings, lists, tables, links, syntax-highlighted fences |
 | Reasoning + plan artifacts | planned | Collapsible rows |
-| Tool calls / command output | planned | `subscribeCommandOutput`, ANSI terminal output |
-| Permission + question cards | planned | `runtime-request.respond`, pending request summaries |
+| Tool calls / command output | partial | Turn-item rows with collapsible output; live streaming output via `subscribeCommandOutput` pending |
+| Permission + question cards | partial | Cards render pending approvals/questions; responding is not wired yet |
 | Diffs + checkpoints | planned | `getTurnDiff`, `getFullThreadDiff`, review surfaces |
 | Message actions | planned | Copy, edit, fork, rewind, quote |
 

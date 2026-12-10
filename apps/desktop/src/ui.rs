@@ -2,7 +2,9 @@
 
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, row, text, text_input};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
-use t3_contracts::{Message, ProjectShell, ThreadShell};
+use std::collections::HashSet;
+
+use t3_contracts::{Message, PlanStep, ProjectShell, ThreadShell, TurnItem};
 
 use crate::app::{App, NewThreadForm, connection_label, relative_time, server_label};
 use crate::theme::{Palette, palette, status_color, status_label};
@@ -987,13 +989,42 @@ fn timeline(app: &App, p: &Palette) -> El {
             ),
         );
     } else if let Some(projection) = &app.projection {
-        let messages: Vec<&Message> = projection.visible_messages().collect();
-        if messages.is_empty() {
-            inner = inner.child(empty_thread(app, p));
-        } else {
-            for message in messages {
-                inner = inner.child(message_view(message, p));
+        let mut used: HashSet<String> = HashSet::new();
+        let mut items: Vec<&TurnItem> = projection.turn_items.iter().collect();
+        items.sort_by_key(|item| item.ordinal);
+        let mut rows = 0;
+        for item in items {
+            match item.kind.as_str() {
+                "user_message" | "assistant_message" => {
+                    let message = item.message_id.as_ref().and_then(|id| {
+                        projection.messages.iter().find(|message| &message.id == id)
+                    });
+                    if let Some(message) = message {
+                        used.insert(message.id.clone());
+                        inner = inner.child(message_view(message, p));
+                        rows += 1;
+                    } else if let Some(text) =
+                        item.text.as_deref().filter(|text| !text.trim().is_empty())
+                    {
+                        inner = inner.child(item_body(item, text, p));
+                        rows += 1;
+                    }
+                }
+                "checkpoint" => {}
+                _ => {
+                    inner = inner.child(turn_item_view(app, item, p));
+                    rows += 1;
+                }
             }
+        }
+        for message in projection.visible_messages() {
+            if !used.contains(&message.id) {
+                inner = inner.child(message_view(message, p));
+                rows += 1;
+            }
+        }
+        if rows == 0 {
+            inner = inner.child(empty_thread(app, p));
         }
     } else {
         inner = inner.child(empty_thread(app, p));
@@ -1114,6 +1145,583 @@ fn message_view(message: &Message, p: &Palette) -> El {
                     .wrap(),
             )
     }
+}
+
+fn turn_item_view(app: &App, item: &TurnItem, p: &Palette) -> El {
+    let expanded = app.expanded.contains(&item.id);
+    match item.kind.as_str() {
+        "reasoning" => reasoning_item(item, expanded, p),
+        "command_execution" => command_item(app, item, expanded, p),
+        "file_search" => search_item(item, "Searched files", expanded, p),
+        "web_search" => search_item(item, "Web search", expanded, p),
+        "dynamic_tool" => tool_item(item, expanded, p),
+        "file_change" => file_change_item(item, p),
+        "error" => error_item(item, p),
+        "system_notice" | "notification" | "compaction" | "handoff" | "fork" | "thread_created" => {
+            notice_item(item, p)
+        }
+        "todo_list" => todo_item(item, p),
+        "proposed_plan" => plan_item(item, expanded, p),
+        "approval_request" => approval_item(item, p),
+        "user_input_request" => question_item(item, p),
+        "subagent" => subagent_item(item, p),
+        _ => generic_item(item, expanded, p),
+    }
+}
+
+fn activity_header(item: &TurnItem, title: &str, meta: &str, expanded: bool, p: &Palette) -> El {
+    let id = item.id.clone();
+    let color = if item.is_failure() {
+        p.danger
+    } else if item.is_running() {
+        p.warning
+    } else {
+        p.text_faint
+    };
+    row()
+        .key(format!("activity-{}", item.id))
+        .role("button")
+        .label(title.to_owned())
+        .w_full()
+        .h(26.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .hover(p.hover)
+        .hit()
+        .on_press(move |s: &mut App| s.toggle_expanded(&id))
+        .child(dot(color, 5.0))
+        .child(
+            text(title.to_owned())
+                .font(font(11.5, 600.0))
+                .color(if item.is_failure() {
+                    p.danger
+                } else {
+                    p.text_dim
+                })
+                .truncate(),
+        )
+        .child(el().grow(1.0))
+        .child(
+            text(meta.to_owned())
+                .font(font(10.5, 400.0))
+                .color(p.text_faint)
+                .truncate(),
+        )
+        .child(
+            text(if expanded { "⌄" } else { "›" })
+                .font(font(11.0, 500.0))
+                .color(p.text_faint),
+        )
+}
+
+fn body_block(body: String, mono: bool, p: &Palette) -> El {
+    let mut style = TextStyle::new(11.5, 400.0).lh(18.0);
+    if mono {
+        style = style.mono();
+    }
+    col()
+        .w_full()
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.bg)
+        .border(1.0, p.border)
+        .child(text(body).font(style).color(p.text_dim).w_full().wrap())
+}
+
+fn reasoning_item(item: &TurnItem, expanded: bool, p: &Palette) -> El {
+    let show = expanded || item.streaming;
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(
+            item,
+            &item.display_title(),
+            if item.streaming { "thinking…" } else { "" },
+            show,
+            p,
+        ));
+    if show {
+        if let Some(body) = item.text.as_ref().filter(|text| !text.trim().is_empty()) {
+            col = col.child(body_block(body.clone(), false, p));
+        }
+    }
+    col
+}
+
+fn command_item(app: &App, item: &TurnItem, expanded: bool, p: &Palette) -> El {
+    let _ = app;
+    let command = item
+        .input
+        .as_ref()
+        .and_then(t3_contracts::value_text)
+        .unwrap_or_default();
+    let title = if command.trim().is_empty() {
+        item.display_title()
+    } else {
+        first_line(&command, 96)
+    };
+    let meta = match item.exit_code {
+        Some(0) => "done".to_owned(),
+        Some(code) => format!("exit {code}"),
+        None => item.status.clone(),
+    };
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(item, &title, &meta, expanded, p));
+    if expanded && !command.trim().is_empty() {
+        col = col.child(body_block(format!("$ {command}"), true, p));
+    }
+    if let Some(output) = item.output_text() {
+        if !output.trim().is_empty() {
+            let show = expanded || item.is_failure();
+            if show {
+                col = col.child(body_block(clip_lines(&output, 60), true, p));
+            } else {
+                col = col.child(
+                    el().w_full().px(22.0).child(
+                        text(format!("Output · {} lines", output.lines().count()))
+                            .font(font(10.5, 400.0))
+                            .color(p.text_faint),
+                    ),
+                );
+            }
+        }
+    }
+    col
+}
+
+fn search_item(item: &TurnItem, label: &str, expanded: bool, p: &Palette) -> El {
+    let detail = item
+        .pattern
+        .clone()
+        .or_else(|| item.input.as_ref().and_then(t3_contracts::value_text))
+        .unwrap_or_default();
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(item, label, &detail, expanded, p));
+    if expanded {
+        if let Some(body) = item.body() {
+            col = col.child(body_block(body, true, p));
+        }
+    }
+    col
+}
+
+fn tool_item(item: &TurnItem, expanded: bool, p: &Palette) -> El {
+    let title = item.display_title();
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(item, &title, &item.status, expanded, p));
+    if expanded {
+        if let Some(input) = item.body() {
+            col = col.child(body_block(input, true, p));
+        }
+        if let Some(output) = item.output_text() {
+            col = col.child(body_block(clip_lines(&output, 60), true, p));
+        }
+    }
+    col
+}
+
+fn file_change_item(item: &TurnItem, p: &Palette) -> El {
+    let name = item
+        .file_name
+        .clone()
+        .unwrap_or_else(|| item.display_title());
+    let mut meta = String::new();
+    if let Some(additions) = item.additions {
+        meta.push_str(&format!("+{additions} "));
+    }
+    if let Some(deletions) = item.deletions {
+        meta.push_str(&format!("-{deletions}"));
+    }
+    if meta.is_empty() {
+        meta = item.status.clone();
+    }
+    row()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .child(dot(
+            if item.is_failure() {
+                p.danger
+            } else {
+                p.success
+            },
+            5.0,
+        ))
+        .child(
+            text(name)
+                .font(font(11.5, 500.0))
+                .color(p.text)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(
+            text(meta)
+                .font(font(10.5, 500.0).mono())
+                .color(p.text_faint),
+        )
+}
+
+fn error_item(item: &TurnItem, p: &Palette) -> El {
+    let detail = item
+        .message
+        .clone()
+        .or_else(|| item.body())
+        .unwrap_or_default();
+    col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.danger.alpha(0.07))
+        .border(1.0, p.danger.alpha(0.35))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(dot(p.danger, 6.0))
+                .child(
+                    text(item.display_title())
+                        .font(font(11.5, 650.0))
+                        .color(p.danger),
+                ),
+        )
+        .child(
+            text(detail)
+                .font(font(11.5, 400.0))
+                .color(p.text_dim)
+                .w_full()
+                .wrap(),
+        )
+}
+
+fn notice_item(item: &TurnItem, p: &Palette) -> El {
+    let detail = item
+        .message
+        .clone()
+        .or_else(|| item.body())
+        .unwrap_or_default();
+    let label = if detail.trim().is_empty() {
+        item.display_title()
+    } else {
+        format!("{} · {}", item.display_title(), detail)
+    };
+    row()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .py(2.0)
+        .gap(8.0)
+        .center_y()
+        .child(dot(p.text_faint, 4.0))
+        .child(
+            text(label)
+                .font(font(11.0, 400.0))
+                .color(p.text_faint)
+                .w_full()
+                .wrap(),
+        )
+}
+
+fn todo_item(item: &TurnItem, p: &Palette) -> El {
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.card)
+        .border(1.0, p.border)
+        .child(
+            text("Plan")
+                .font(font(11.0, 650.0).tracking(0.3))
+                .color(p.text_dim),
+        );
+    for step in &item.steps {
+        col = col.child(plan_step_row(step, p));
+    }
+    if item.steps.is_empty() {
+        if let Some(explanation) = &item.explanation {
+            col = col.child(
+                text(explanation.clone())
+                    .font(font(11.5, 400.0))
+                    .color(p.text_dim)
+                    .w_full()
+                    .wrap(),
+            );
+        }
+    }
+    col
+}
+
+fn plan_step_row(step: &PlanStep, p: &Palette) -> El {
+    let color = match step.status.as_str() {
+        "completed" => p.success,
+        "running" => p.warning,
+        _ => p.text_faint,
+    };
+    row()
+        .key(format!("step-{}", step.id))
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(dot(color, 5.0))
+        .child(
+            text(step.text.clone())
+                .font(font(11.5, 400.0))
+                .color(if step.status == "completed" {
+                    p.text_dim
+                } else {
+                    p.text
+                })
+                .grow(1.0)
+                .wrap(),
+        )
+}
+
+fn plan_item(item: &TurnItem, expanded: bool, p: &Palette) -> El {
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(
+            item,
+            &item.display_title(),
+            &item.status,
+            expanded || item.streaming,
+            p,
+        ));
+    if expanded || item.streaming {
+        if let Some(markdown) = item
+            .markdown
+            .as_ref()
+            .filter(|text| !text.trim().is_empty())
+        {
+            col = col.child(markdown_message(markdown, item.streaming, p));
+        }
+    }
+    col
+}
+
+fn approval_item(item: &TurnItem, p: &Palette) -> El {
+    let detail = item
+        .reason
+        .clone()
+        .or_else(|| item.prompt.clone())
+        .unwrap_or_else(|| "The agent is waiting for a response.".to_owned());
+    col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.warning.alpha(0.07))
+        .border(1.0, p.warning.alpha(0.35))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(dot(p.warning, 6.0))
+                .child(
+                    text(item.display_title())
+                        .font(font(11.5, 650.0))
+                        .color(p.warning),
+                ),
+        )
+        .child(
+            text(detail)
+                .font(font(11.5, 400.0))
+                .color(p.text_dim)
+                .w_full()
+                .wrap(),
+        )
+        .child(
+            text("Respond from T3 Code or the CLI in this build.")
+                .font(font(10.5, 400.0))
+                .color(p.text_faint),
+        )
+}
+
+fn question_item(item: &TurnItem, p: &Palette) -> El {
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.warning.alpha(0.07))
+        .border(1.0, p.warning.alpha(0.35))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(dot(p.warning, 6.0))
+                .child(
+                    text(item.display_title())
+                        .font(font(11.5, 650.0))
+                        .color(p.warning),
+                ),
+        );
+    for question in &item.questions {
+        let header = question
+            .get("header")
+            .and_then(|value| value.as_str())
+            .unwrap_or("Question");
+        let body = question
+            .get("question")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        col = col.child(
+            text(format!("{header} · {body}"))
+                .font(font(11.5, 400.0))
+                .color(p.text_dim)
+                .w_full()
+                .wrap(),
+        );
+    }
+    col.child(
+        text("Answer from T3 Code or the CLI in this build.")
+            .font(font(10.5, 400.0))
+            .color(p.text_faint),
+    )
+}
+
+fn subagent_item(item: &TurnItem, p: &Palette) -> El {
+    let prompt = item.prompt.clone().unwrap_or_default();
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.card)
+        .border(1.0, p.border)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(dot(
+                    if item.is_running() {
+                        p.warning
+                    } else {
+                        p.success
+                    },
+                    5.0,
+                ))
+                .child(text("Subagent").font(font(11.0, 650.0)).color(p.text_dim)),
+        );
+    if !prompt.trim().is_empty() {
+        col = col.child(
+            text(first_line(&prompt, 160))
+                .font(font(11.5, 400.0))
+                .color(p.text)
+                .w_full(),
+        );
+    }
+    if let Some(progress) = &item.progress {
+        if !progress.trim().is_empty() {
+            col = col.child(
+                text(progress.clone())
+                    .font(font(10.5, 400.0))
+                    .color(p.text_dim)
+                    .w_full()
+                    .wrap(),
+            );
+        }
+    }
+    if let Some(result) = &item.result {
+        if !result.trim().is_empty() {
+            col = col.child(body_block(clip_lines(result, 30), false, p));
+        }
+    }
+    col
+}
+
+fn generic_item(item: &TurnItem, expanded: bool, p: &Palette) -> El {
+    let mut col = col()
+        .key(format!("item-{}", item.id))
+        .w_full()
+        .gap(4.0)
+        .child(activity_header(
+            item,
+            &item.display_title(),
+            &item.status,
+            expanded,
+            p,
+        ));
+    if expanded {
+        if let Some(body) = item.body() {
+            col = col.child(body_block(body, false, p));
+        }
+    }
+    col
+}
+
+/// A message row reconstructed from a turn item when the projection omitted its message body.
+fn item_body(item: &TurnItem, text: &str, p: &Palette) -> El {
+    let message = Message {
+        id: item.message_id.clone().unwrap_or_else(|| item.id.clone()),
+        role: if item.kind == "user_message" {
+            "user".to_owned()
+        } else {
+            "assistant".to_owned()
+        },
+        text: text.to_owned(),
+        streaming: item.streaming,
+        created_at: item.started_at.clone().unwrap_or_default(),
+        ..Message::default()
+    };
+    message_view(&message, p)
+}
+
+fn first_line(text: &str, max: usize) -> String {
+    let line = text.lines().next().unwrap_or(text);
+    if line.chars().count() <= max {
+        line.to_owned()
+    } else {
+        let mut cut: String = line.chars().take(max).collect();
+        cut.push('…');
+        cut
+    }
+}
+
+fn clip_lines(text: &str, max: usize) -> String {
+    let mut lines = text.lines();
+    let mut output = String::new();
+    let mut shown = 0;
+    let mut total = 0;
+    for line in lines.by_ref() {
+        total += 1;
+        if shown < max {
+            if shown > 0 {
+                output.push('\n');
+            }
+            output.push_str(line);
+            shown += 1;
+        }
+    }
+    if total > max {
+        output.push_str(&format!("\n… {} more lines", total - max));
+    }
+    output
 }
 
 fn composer(app: &App, p: &Palette) -> El {

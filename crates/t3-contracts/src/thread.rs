@@ -13,7 +13,7 @@ use serde_json::Value;
 pub struct ThreadProjection {
     pub thread: ThreadInfo,
     pub messages: Vec<Message>,
-    pub turn_items: Vec<Value>,
+    pub turn_items: Vec<TurnItem>,
     pub plans: Vec<Value>,
     pub runs: Vec<Value>,
     pub runtime_requests: Vec<Value>,
@@ -44,6 +44,145 @@ pub struct ThreadInfo {
     pub updated_at: String,
     pub archived_at: Option<String>,
     pub settled_at: Option<String>,
+}
+
+/// One timeline activity row: tool calls, reasoning, plans, errors, and the message rows that
+/// anchor them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TurnItem {
+    pub id: String,
+    pub thread_id: String,
+    pub run_id: Option<String>,
+    pub ordinal: u64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub status: String,
+    pub title: Option<String>,
+    pub message_id: Option<String>,
+    pub text: Option<String>,
+    pub markdown: Option<String>,
+    pub input: Option<Value>,
+    pub output: Option<Value>,
+    pub exit_code: Option<i32>,
+    pub output_indicates_failure: bool,
+    pub pattern: Option<String>,
+    pub tool_name: Option<String>,
+    pub file_name: Option<String>,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub prompt: Option<String>,
+    pub reason: Option<String>,
+    pub message: Option<String>,
+    pub explanation: Option<String>,
+    pub steps: Vec<PlanStep>,
+    pub questions: Vec<Value>,
+    pub streaming: bool,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub updated_at: String,
+    pub subagent_id: Option<String>,
+    pub child_thread_id: Option<String>,
+    pub progress: Option<String>,
+    pub result: Option<String>,
+    pub tool_surface: Option<String>,
+    pub tool_icon: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlanStep {
+    pub id: String,
+    pub text: String,
+    pub status: String,
+}
+
+impl TurnItem {
+    pub fn display_title(&self) -> String {
+        if let Some(title) = self.title.as_ref().filter(|title| !title.is_empty()) {
+            return title.clone();
+        }
+        match self.kind.as_str() {
+            "user_message" => "You".to_owned(),
+            "assistant_message" => "T3".to_owned(),
+            "reasoning" => "Thinking".to_owned(),
+            "command_execution" => "Shell".to_owned(),
+            "file_search" => "Searched files".to_owned(),
+            "web_search" => "Web search".to_owned(),
+            "file_change" => self
+                .file_name
+                .clone()
+                .unwrap_or_else(|| "File change".to_owned()),
+            "dynamic_tool" => self.tool_name.clone().unwrap_or_else(|| "Tool".to_owned()),
+            "subagent" => "Subagent".to_owned(),
+            "error" => "Error".to_owned(),
+            "system_notice" => "Notice".to_owned(),
+            "todo_list" => "Plan".to_owned(),
+            "proposed_plan" => "Proposed plan".to_owned(),
+            "approval_request" => "Approval requested".to_owned(),
+            "user_input_request" => "Question".to_owned(),
+            "compaction" => "Compacted history".to_owned(),
+            "handoff" => "Handoff".to_owned(),
+            "fork" => "Fork".to_owned(),
+            "thread_created" => "Thread created".to_owned(),
+            "notification" => "Notification".to_owned(),
+            other => other.replace('_', " "),
+        }
+    }
+
+    /// The primary expandable body: command input/output, reasoning text, or a tool payload.
+    pub fn body(&self) -> Option<String> {
+        match self.kind.as_str() {
+            "reasoning" | "assistant_message" | "user_message" => self.text.clone(),
+            "proposed_plan" => self.markdown.clone(),
+            "command_execution" | "dynamic_tool" | "file_search" | "web_search" => {
+                self.input.as_ref().and_then(value_text)
+            }
+            "error" | "system_notice" | "notification" => self.message.clone(),
+            _ => None,
+        }
+    }
+
+    pub fn output_text(&self) -> Option<String> {
+        match self.kind.as_str() {
+            "command_execution" | "dynamic_tool" => self.output.as_ref().and_then(value_text),
+            _ => None,
+        }
+    }
+
+    pub fn is_failure(&self) -> bool {
+        self.status == "failed"
+            || self.status == "error"
+            || self.output_indicates_failure
+            || self.exit_code.is_some_and(|exit_code| exit_code != 0)
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(self.status.as_str(), "pending" | "running" | "starting")
+    }
+}
+
+/// Strings pass through; anything else becomes compact JSON, enough for tool payloads.
+pub fn value_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::String(text) if text.trim().is_empty() => None,
+        Value::String(text) => Some(text.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+impl ThreadProjection {
+    pub fn upsert_turn_item(&mut self, item: TurnItem) {
+        match self
+            .turn_items
+            .iter_mut()
+            .find(|existing| existing.id == item.id)
+        {
+            Some(existing) => *existing = item,
+            None => self.turn_items.push(item),
+        }
+    }
 }
 
 /// One user, assistant, or system message.
@@ -134,6 +273,26 @@ impl ThreadProjection {
     /// Applies a `message` text delta when it extends the streaming message at its offset.
     /// Offsets count UTF-16 code units, as the JavaScript clients do.
     pub fn apply_text_delta(&mut self, delta: &TextDelta) -> bool {
+        if delta.target == "turn-item" {
+            let Some(item) = self.turn_items.iter_mut().find(|item| item.id == delta.id) else {
+                return false;
+            };
+            let current = match item.kind.as_str() {
+                "proposed_plan" => item.markdown.as_mut(),
+                _ => item.text.as_mut(),
+            };
+            let Some(text) = current else {
+                return false;
+            };
+            if !item.streaming || text.encode_utf16().count() != delta.offset {
+                return false;
+            }
+            text.push_str(&delta.chunk);
+            if delta.done {
+                item.streaming = false;
+            }
+            return true;
+        }
         if delta.target != "message" {
             return false;
         }
@@ -163,6 +322,14 @@ impl ThreadProjection {
 /// The message carried by a `message.updated` domain event, when this is one.
 pub fn domain_message(event: &Value) -> Option<Message> {
     if event.get("type").and_then(Value::as_str)? != "message.updated" {
+        return None;
+    }
+    serde_json::from_value(event.get("payload")?.clone()).ok()
+}
+
+/// The turn item carried by a `turn-item.updated` domain event, when this is one.
+pub fn domain_turn_item(event: &Value) -> Option<TurnItem> {
+    if event.get("type").and_then(Value::as_str)? != "turn-item.updated" {
         return None;
     }
     serde_json::from_value(event.get("payload")?.clone()).ok()

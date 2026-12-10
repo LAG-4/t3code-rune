@@ -39,6 +39,7 @@ pub struct App {
     pub boot: Option<(String, String)>,
     pub providers: Vec<Provider>,
     pub new_thread: Option<NewThreadForm>,
+    pub expanded: std::collections::HashSet<String>,
 }
 
 impl App {
@@ -75,6 +76,7 @@ impl App {
             boot,
             providers: Vec::new(),
             new_thread: None,
+            expanded: std::collections::HashSet::new(),
         }
     }
 
@@ -145,9 +147,14 @@ impl App {
                     }
                     ThreadEvent::Synchronized => self.loading_thread = false,
                     ThreadEvent::Domain { event, .. } => {
-                        if let Some(message) = t3_contracts::domain_message(&event) {
-                            if let Some(projection) = &mut self.projection {
+                        let message = t3_contracts::domain_message(&event);
+                        let item = t3_contracts::domain_turn_item(&event);
+                        if let Some(projection) = &mut self.projection {
+                            if let Some(message) = message {
                                 projection.upsert_message(message);
+                            }
+                            if let Some(item) = item {
+                                projection.upsert_turn_item(item);
                             }
                         }
                     }
@@ -376,6 +383,12 @@ impl App {
             }
         }
         pick_catalog_model(&self.providers)
+    }
+
+    pub fn toggle_expanded(&mut self, id: &str) {
+        if !self.expanded.remove(id) {
+            self.expanded.insert(id.to_owned());
+        }
     }
 
     pub fn go_home(&mut self) {

@@ -24,7 +24,8 @@ Early, but alive against a real server:
 - [x] Incremental timeline reducer (`message.updated`) and message text deltas
 - [x] Markdown with syntax-highlighted code blocks (rune-kit)
 - [x] New threads: provider/model picker (`server.getConfig`), `launchThread`, first message
-- [ ] Turn items, reasoning, plans, tool rows, permissions, diffs, terminals, files, settings
+- [x] Turn items: reasoning, command rows, file changes, notices, plans, subagents
+- [ ] Answering permissions/questions, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.
 

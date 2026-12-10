@@ -3,7 +3,7 @@
 
 use t3_contracts::{
     Message, ProjectShell, Provider, ProviderAuth, ProviderModel, ShellSnapshot, ThreadInfo,
-    ThreadProjection, ThreadShell,
+    ThreadProjection, ThreadShell, TurnItem,
 };
 
 fn iso(seconds_ago: i64) -> String {
@@ -182,6 +182,31 @@ pub fn projection(thread: &ThreadShell) -> ThreadProjection {
             true,
         ),
     ];
+    let items = vec![
+        turn_item("item-m1", 1_000_001, "user_message", "completed")
+            .with_message("message-1"),
+        turn_item("item-workspace", 1_000_002, "command_execution", "completed")
+            .with_title("Workspace ready"),
+        turn_item("item-plan", 1_000_003, "reasoning", "completed").with_text(
+            "The connection layer comes first: without the shell and a thread projection, \
+             nothing else can be shown. Port the wire format, then the surfaces.",
+        ),
+        turn_item("item-m2", 1_000_004, "assistant_message", "completed")
+            .with_message("message-2"),
+        turn_item("item-cargo", 1_000_005, "command_execution", "completed")
+            .with_input("cargo check -p t3code-rune")
+            .with_output(
+                "    Checking t3code-rune v0.1.0\n    Finished `dev` profile [unoptimized] target(s) in 0.39s",
+            )
+            .with_exit(0),
+        turn_item("item-file", 1_000_006, "file_change", "completed")
+            .with_file("apps/desktop/src/ui.rs", 941, 12),
+        turn_item("item-m3", 2_000_001, "user_message", "completed")
+            .with_message("message-3"),
+        turn_item("item-m4", 2_000_002, "assistant_message", "running")
+            .with_message("message-4")
+            .with_streaming(true),
+    ];
     ThreadProjection {
         thread: ThreadInfo {
             id: thread.id.clone(),
@@ -194,8 +219,69 @@ pub fn projection(thread: &ThreadShell) -> ThreadProjection {
             ..ThreadInfo::default()
         },
         messages,
+        turn_items: items,
         updated_at: iso(60),
         ..ThreadProjection::default()
+    }
+}
+
+fn turn_item(id: &str, ordinal: u64, kind: &str, status: &str) -> TurnItem {
+    TurnItem {
+        id: id.to_owned(),
+        thread_id: "thread-rust-client".to_owned(),
+        ordinal,
+        kind: kind.to_owned(),
+        status: status.to_owned(),
+        updated_at: iso(120),
+        ..TurnItem::default()
+    }
+}
+
+trait TurnItemFixture {
+    fn with_message(self, id: &str) -> Self;
+    fn with_title(self, title: &str) -> Self;
+    fn with_text(self, text: &str) -> Self;
+    fn with_input(self, input: &str) -> Self;
+    fn with_output(self, output: &str) -> Self;
+    fn with_exit(self, exit: i32) -> Self;
+    fn with_file(self, name: &str, additions: u32, deletions: u32) -> Self;
+    fn with_streaming(self, streaming: bool) -> Self;
+}
+
+impl TurnItemFixture for TurnItem {
+    fn with_message(mut self, id: &str) -> Self {
+        self.message_id = Some(id.to_owned());
+        self
+    }
+    fn with_title(mut self, title: &str) -> Self {
+        self.title = Some(title.to_owned());
+        self
+    }
+    fn with_text(mut self, text: &str) -> Self {
+        self.text = Some(text.to_owned());
+        self
+    }
+    fn with_input(mut self, input: &str) -> Self {
+        self.input = Some(serde_json::Value::String(input.to_owned()));
+        self
+    }
+    fn with_output(mut self, output: &str) -> Self {
+        self.output = Some(serde_json::Value::String(output.to_owned()));
+        self
+    }
+    fn with_exit(mut self, exit: i32) -> Self {
+        self.exit_code = Some(exit);
+        self
+    }
+    fn with_file(mut self, name: &str, additions: u32, deletions: u32) -> Self {
+        self.file_name = Some(name.to_owned());
+        self.additions = Some(additions);
+        self.deletions = Some(deletions);
+        self
+    }
+    fn with_streaming(mut self, streaming: bool) -> Self {
+        self.streaming = streaming;
+        self
     }
 }
 
