@@ -26,6 +26,7 @@ Early, but alive against a real server:
 - [x] New threads: provider/model picker (`server.getConfig`), `launchThread`, first message
 - [x] Turn items: reasoning, command rows, file changes, notices, plans, subagents
 - [x] Permission approvals answered from the timeline (verified live)
+- [x] Add existing folders as projects (`projects.mutate`)
 - [ ] Question cards, diffs, terminals, files, settings
 
 See [docs/PARITY.md](docs/PARITY.md) for the full tracker and milestones.

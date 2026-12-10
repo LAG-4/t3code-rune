@@ -40,7 +40,7 @@ server, not just a fixture.
 | --- | --- | --- |
 | New thread | partial | `launchThread` with project, provider/model, first message; root checkout only, no worktree/modifier options yet |
 | Provider catalog | partial | `server.getConfig` providers/models and auth status for the picker |
-| Projects | planned | Add/remove/rename, colours/icons, scripts, tracked folders |
+| Projects | partial | Add an existing folder (title defaults to its name); remove/rename, icons, scripts, tracked folders pending |
 | File tree + viewer | planned | `projects.listEntries`, search, write, previews |
 | Terminals | planned | `terminal.open/attach/write/resize`, VT emulation |
 | VCS + pull requests | planned | Status, branch switching, worktrees, PR links |

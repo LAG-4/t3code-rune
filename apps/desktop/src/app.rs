@@ -17,6 +17,13 @@ pub struct ConnectForm {
     pub error: Option<String>,
 }
 
+pub struct AddProjectForm {
+    pub path: TextEdit,
+    pub title: TextEdit,
+    pub error: Option<String>,
+    pub submitting: bool,
+}
+
 pub struct NewThreadForm {
     pub project_id: String,
     pub prompt: TextEdit,
@@ -42,6 +49,7 @@ pub struct App {
     pub boot: Option<(String, String)>,
     pub providers: Vec<Provider>,
     pub new_thread: Option<NewThreadForm>,
+    pub add_project: Option<AddProjectForm>,
     pub expanded: std::collections::HashSet<String>,
     pub answers: HashMap<String, HashMap<String, serde_json::Value>>,
 }
@@ -80,6 +88,7 @@ impl App {
             boot,
             providers: Vec::new(),
             new_thread: None,
+            add_project: None,
             expanded: std::collections::HashSet::new(),
             answers: HashMap::new(),
         }
@@ -205,6 +214,10 @@ impl App {
                 self.new_thread = None;
                 self.open_thread(&thread_id);
             }
+            Event::ProjectCreated { title } => {
+                self.add_project = None;
+                self.notice = Some(format!("Added {title}"));
+            }
             Event::Responded { request_id } => {
                 self.answers.remove(&request_id);
                 self.notice = None;
@@ -213,6 +226,13 @@ impl App {
                 self.notice = Some("Stopped the run".to_owned());
             }
             Event::Error { operation, message } => {
+                if operation == "add project" {
+                    if let Some(form) = &mut self.add_project {
+                        form.submitting = false;
+                        form.error = Some(message);
+                    }
+                    return;
+                }
                 if operation == "new thread" {
                     if let Some(form) = &mut self.new_thread {
                         form.submitting = false;
@@ -275,6 +295,48 @@ impl App {
         self.notice = None;
         self.client.send(Command::OpenThread {
             thread_id: thread_id.to_owned(),
+        });
+    }
+
+    pub fn start_add_project(&mut self) {
+        self.add_project = Some(AddProjectForm {
+            path: TextEdit::new(""),
+            title: TextEdit::new(""),
+            error: None,
+            submitting: false,
+        });
+        self.new_thread = None;
+        self.notice = None;
+    }
+
+    pub fn cancel_add_project(&mut self) {
+        self.add_project = None;
+    }
+
+    pub fn create_project(&mut self) {
+        let Some(form) = &mut self.add_project else {
+            return;
+        };
+        let path = form.path.text.trim().to_owned();
+        if path.is_empty() {
+            form.error = Some("Enter the folder path".to_owned());
+            return;
+        }
+        let title = form.title.text.trim().to_owned();
+        let title = if title.is_empty() {
+            path.trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("Project")
+                .to_owned()
+        } else {
+            title
+        };
+        form.submitting = true;
+        form.error = None;
+        self.client.send(Command::CreateProject {
+            workspace_root: path,
+            title,
         });
     }
 
@@ -546,6 +608,11 @@ impl App {
         self.status.state = ConnectionState::Connected;
         self.status.url = Some("http://127.0.0.1:3773".to_owned());
         self.status.detail = None;
+    }
+
+    pub fn scene_add_project(&mut self) {
+        self.scene_home();
+        self.start_add_project();
     }
 
     pub fn scene_new_thread(&mut self) {

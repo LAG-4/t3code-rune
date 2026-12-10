@@ -67,6 +67,11 @@ pub enum Command {
         request_id: String,
         answers: serde_json::Value,
     },
+    /// Add an existing folder as a project.
+    CreateProject {
+        workspace_root: String,
+        title: String,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -126,6 +131,10 @@ pub enum Event {
     /// A pending request was answered.
     Responded {
         request_id: String,
+    },
+    /// A project was added.
+    ProjectCreated {
+        title: String,
     },
     /// A stop request was accepted.
     Stopped {

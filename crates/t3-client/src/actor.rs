@@ -55,6 +55,9 @@ enum Pending {
     Respond {
         request_id: String,
     },
+    CreateProject {
+        title: String,
+    },
 }
 
 #[derive(Clone)]
@@ -236,6 +239,23 @@ impl Actor {
                     payload,
                     Pending::Respond {
                         request_id: request_id.clone(),
+                    },
+                )
+                .await;
+            }
+            Command::CreateProject {
+                workspace_root,
+                title,
+            } => {
+                let command_id = new_id();
+                let project_id = new_id();
+                let payload =
+                    t3_contracts::create_project(&command_id, &project_id, &title, &workspace_root);
+                self.request(
+                    t3_contracts::MUTATE_PROJECT,
+                    payload,
+                    Pending::CreateProject {
+                        title: title.clone(),
                     },
                 )
                 .await;
@@ -547,6 +567,13 @@ impl Actor {
                         Ok(_) => self.shared.push(Event::Responded { request_id }),
                         Err(message) => self.shared.push(Event::Error {
                             operation: "respond".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::CreateProject { title } => match exit.into_result() {
+                        Ok(_) => self.shared.push(Event::ProjectCreated { title }),
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "add project".to_owned(),
                             message,
                         }),
                     },

@@ -195,6 +195,7 @@ fn main() {
                 }
                 Event::Stopped { .. } => println!("stop accepted"),
                 Event::Responded { request_id } => println!("answered {request_id}"),
+                Event::ProjectCreated { title } => println!("added project {title}"),
                 Event::Error { operation, message } => {
                     eprintln!("[error] {operation}: {message}");
                 }

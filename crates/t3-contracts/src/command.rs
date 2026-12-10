@@ -10,6 +10,7 @@ pub const GET_THREAD_PROJECTION: &str = "orchestration.getThreadProjection";
 pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 pub const LAUNCH_THREAD: &str = "orchestration.launchThread";
 pub const GET_SERVER_CONFIG: &str = "server.getConfig";
+pub const MUTATE_PROJECT: &str = "projects.mutate";
 
 /// A fresh entity id. T3 Code ids are opaque non-empty strings; UUIDs are what its clients mint.
 pub fn new_id() -> String {
@@ -164,6 +165,36 @@ pub fn launch_thread(
     .expect("launchThread serializes")
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateProject<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    command_id: &'a str,
+    project_id: &'a str,
+    title: &'a str,
+    workspace_root: &'a str,
+    create_workspace_root_if_missing: bool,
+}
+
+/// Adds an existing folder as a project.
+pub fn create_project(
+    command_id: &str,
+    project_id: &str,
+    title: &str,
+    workspace_root: &str,
+) -> Value {
+    serde_json::to_value(CreateProject {
+        kind: "project.create",
+        command_id,
+        project_id,
+        title,
+        workspace_root,
+        create_workspace_root_if_missing: false,
+    })
+    .expect("project.create serializes")
+}
+
 /// The thread id a successful `launchThread` returns.
 pub fn launch_result_thread_id(value: &Value) -> Option<String> {
     value
@@ -222,6 +253,21 @@ mod tests {
                 "interactionMode": "default",
                 "workspaceStrategy": {"type": "root"},
                 "initialMessage": {"messageId": "m1", "text": "Hi there", "attachments": []}
+            })
+        );
+    }
+
+    #[test]
+    fn a_project_create_matches_the_contract_fields() {
+        assert_eq!(
+            create_project("c1", "p1", "Demo", "/tmp/demo"),
+            json!({
+                "type": "project.create",
+                "commandId": "c1",
+                "projectId": "p1",
+                "title": "Demo",
+                "workspaceRoot": "/tmp/demo",
+                "createWorkspaceRootIfMissing": false
             })
         );
     }

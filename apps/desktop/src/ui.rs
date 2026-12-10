@@ -6,7 +6,9 @@ use std::collections::HashSet;
 
 use t3_contracts::{Message, PlanStep, ProjectShell, ThreadShell, TurnItem};
 
-use crate::app::{App, NewThreadForm, connection_label, relative_time, server_label};
+use crate::app::{
+    AddProjectForm, App, NewThreadForm, connection_label, relative_time, server_label,
+};
 use crate::theme::{Palette, palette, status_color, status_label};
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -210,7 +212,9 @@ fn main_layout(app: &App, p: &Palette) -> El {
     if !connected {
         content = content.child(reconnect_banner(app, p).key("reconnect-banner"));
     }
-    content = content.child(if let Some(form) = &app.new_thread {
+    content = content.child(if let Some(form) = &app.add_project {
+        add_project_view(app, form, p)
+    } else if let Some(form) = &app.new_thread {
         new_thread_view(app, form, p)
     } else if app.selected.is_some() {
         thread_view(app, p)
@@ -332,6 +336,24 @@ fn sidebar(app: &App, p: &Palette) -> El {
                     .hover(p.selected)
                     .child(text("+  New thread").font(font(12.0, 550.0)).color(p.text))
                     .on_press(|s: &mut App| s.start_new_thread()),
+            ),
+        )
+        .child(
+            row().w_full().shrink_by(0.0).px(8.0).pt(4.0).child(
+                el().key("add-project")
+                    .role("button")
+                    .label("Add project")
+                    .w_full()
+                    .h(26.0)
+                    .center()
+                    .radius(6.0)
+                    .hover(p.hover)
+                    .child(
+                        text("+  Add project")
+                            .font(font(11.0, 500.0))
+                            .color(p.text_dim),
+                    )
+                    .on_press(|s: &mut App| s.start_add_project()),
             ),
         )
         .child(
@@ -640,6 +662,131 @@ fn project_row(project: &ProjectShell, count: usize, p: &Palette) -> El {
             ))
             .font(font(10.5, 400.0))
             .color(p.text_faint),
+        )
+}
+
+fn add_project_view(_app: &App, form: &AddProjectForm, p: &Palette) -> El {
+    let path = text_input(&form.path, font(13.0, 400.0))
+        .key("add-project-path")
+        .label("Folder path")
+        .placeholder("/home/you/code/project", p.text_faint)
+        .color(p.text)
+        .w_full()
+        .h(40.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.bg)
+        .border(1.0, p.border)
+        .on_edit(|s: &mut App| {
+            s.add_project
+                .as_mut()
+                .map(|form| &mut form.path)
+                .expect("an add-project form")
+        })
+        .on_submit(|s: &mut App, _| s.create_project());
+    let title = text_input(&form.title, font(13.0, 400.0))
+        .key("add-project-title")
+        .label("Title (optional)")
+        .placeholder("Defaults to the folder name", p.text_faint)
+        .color(p.text)
+        .w_full()
+        .h(40.0)
+        .padding(10.0)
+        .radius(8.0)
+        .fill(p.bg)
+        .border(1.0, p.border)
+        .on_edit(|s: &mut App| {
+            s.add_project
+                .as_mut()
+                .map(|form| &mut form.title)
+                .expect("an add-project form")
+        })
+        .on_submit(|s: &mut App, _| s.create_project());
+    let can_add = !form.submitting && !form.path.text.trim().is_empty();
+    let add = el()
+        .key("add-project-submit")
+        .role("button")
+        .label("Add project")
+        .h(40.0)
+        .px(16.0)
+        .center()
+        .radius(8.0)
+        .fill(if can_add { p.primary } else { p.selected })
+        .child(
+            text(if form.submitting {
+                "Adding…"
+            } else {
+                "Add project"
+            })
+            .font(font(12.5, 600.0))
+            .color(if can_add { p.on_primary } else { p.text_faint }),
+        )
+        .on_press(|s: &mut App| s.create_project());
+
+    let mut body = col().w_full().gap(16.0).padding(24.0);
+    body = body
+        .child(section_title("Folder", p))
+        .child(path)
+        .child(
+            text("The folder must already exist on the server's machine.")
+                .font(font(10.5, 400.0))
+                .color(p.text_faint),
+        )
+        .child(section_title("Title", p))
+        .child(title);
+    if let Some(error) = &form.error {
+        body = body.child(
+            text(error.clone())
+                .font(font(11.5, 500.0))
+                .color(p.danger)
+                .w_full()
+                .wrap(),
+        );
+    }
+
+    col()
+        .key("add-project")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .grow(1.0)
+        .child(
+            row()
+                .w_full()
+                .h(56.0)
+                .shrink_by(0.0)
+                .px(16.0)
+                .gap(10.0)
+                .center_y()
+                .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+                .child(action("‹", p, |s: &mut App| s.cancel_add_project()))
+                .child(
+                    text("Add project")
+                        .font(font(13.0, 600.0))
+                        .color(p.text)
+                        .grow(1.0),
+                )
+                .child(action("Cancel", p, |s: &mut App| s.cancel_add_project())),
+        )
+        .child(
+            col()
+                .key("add-project-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(body),
+        )
+        .child(
+            row()
+                .w_full()
+                .shrink_by(0.0)
+                .px(18.0)
+                .pb(16.0)
+                .justify_end()
+                .child(add),
         )
 }
 
