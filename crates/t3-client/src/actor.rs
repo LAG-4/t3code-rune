@@ -61,6 +61,9 @@ enum Pending {
     Search {
         query: String,
     },
+    ThreadAction {
+        message: String,
+    },
 }
 
 #[derive(Clone)]
@@ -269,6 +272,41 @@ impl Actor {
                     json!({ "query": query }),
                     Pending::Search {
                         query: query.clone(),
+                    },
+                )
+                .await;
+            }
+            Command::SetThreadPinned { thread_id, pinned } => {
+                let command_id = new_id();
+                let payload = t3_contracts::set_thread_pinned(&command_id, &thread_id, pinned);
+                self.request(
+                    DISPATCH_COMMAND,
+                    payload,
+                    Pending::ThreadAction {
+                        message: if pinned {
+                            "Pinned the thread".to_owned()
+                        } else {
+                            "Unpinned the thread".to_owned()
+                        },
+                    },
+                )
+                .await;
+            }
+            Command::SetThreadArchived {
+                thread_id,
+                archived,
+            } => {
+                let command_id = new_id();
+                let payload = t3_contracts::set_thread_archived(&command_id, &thread_id, archived);
+                self.request(
+                    DISPATCH_COMMAND,
+                    payload,
+                    Pending::ThreadAction {
+                        message: if archived {
+                            "Archived the thread".to_owned()
+                        } else {
+                            "Unarchived the thread".to_owned()
+                        },
                     },
                 )
                 .await;
@@ -580,6 +618,13 @@ impl Actor {
                         Ok(_) => self.shared.push(Event::Responded { request_id }),
                         Err(message) => self.shared.push(Event::Error {
                             operation: "respond".to_owned(),
+                            message,
+                        }),
+                    },
+                    Pending::ThreadAction { message } => match exit.into_result() {
+                        Ok(_) => self.shared.push(Event::ThreadAction { message }),
+                        Err(message) => self.shared.push(Event::Error {
+                            operation: "thread action".to_owned(),
                             message,
                         }),
                     },

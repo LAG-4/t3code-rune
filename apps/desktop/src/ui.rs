@@ -1,6 +1,6 @@
 //! The Rune surface: connect card, sidebar, home, thread timeline, and composer.
 
-use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, row, text, text_input};
+use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, el, row, text, text_input};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
 use std::collections::HashSet;
 
@@ -23,10 +23,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .pb(bottom)
         .pl(left)
         .fill(p.bg);
-    if app.show_connect || app.shell.is_none() {
+    let root = if app.show_connect || app.shell.is_none() {
         root.child(connect_screen(app, &p))
     } else {
         root.child(main_layout(app, &p))
+    };
+    if app.thread_menu {
+        root.child(thread_menu(app, &p))
+    } else {
+        root
     }
 }
 
@@ -1309,7 +1314,95 @@ fn thread_header(_app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
                 .on_press(|s: &mut App| s.stop_thread()),
         );
     }
+    header = header.child(
+        el().role("button")
+            .label("Thread actions")
+            .size(26.0, 26.0)
+            .center()
+            .radius(6.0)
+            .hover(p.hover)
+            .child(text("⋯").font(font(15.0, 600.0)).color(p.text_dim))
+            .on_press(|s: &mut App| s.thread_menu = true),
+    );
     header
+}
+
+fn thread_menu(app: &App, p: &Palette) -> El {
+    let thread = app.selected_thread().cloned();
+    let title = thread
+        .as_ref()
+        .map(|thread| thread.display_title().to_owned())
+        .unwrap_or_else(|| "Thread".to_owned());
+    let pinned = thread
+        .as_ref()
+        .is_some_and(|thread| thread.pinned_at.is_some());
+    let id = thread
+        .as_ref()
+        .map(|thread| thread.id.clone())
+        .unwrap_or_default();
+    let mut card = col()
+        .w(340.0)
+        .padding(16.0)
+        .gap(6.0)
+        .radius(12.0)
+        .fill(p.card)
+        .border(1.0, p.border)
+        .shadow(0.0, 24.0, Color::BLACK.alpha(0.35))
+        .child(
+            text("Thread actions")
+                .font(font(11.0, 650.0).tracking(0.4))
+                .color(p.text_faint),
+        )
+        .child(
+            text(title)
+                .font(font(13.0, 600.0))
+                .color(p.text)
+                .w_full()
+                .truncate(),
+        )
+        .child(el().h(5.0));
+    card = card
+        .child(menu_row(
+            if pinned { "Unpin thread" } else { "Pin thread" },
+            p,
+            |s: &mut App| s.toggle_pin(),
+        ))
+        .child(menu_row("Archive thread", p, |s: &mut App| {
+            s.toggle_archive()
+        }));
+    if !id.is_empty() {
+        let copied = id.clone();
+        card = card.child(
+            menu_row("Copy thread ID", p, move |_s: &mut App| {}).on_press(
+                move |s: &mut App, tx: &mut Tx| {
+                    tx.copy(copied.clone());
+                    s.thread_menu = false;
+                },
+            ),
+        );
+    }
+    card = card.child(menu_row("Cancel", p, |s: &mut App| s.close_thread_menu()));
+    col()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(Color::BLACK.alpha(0.5))
+        .on_press(|s: &mut App| s.thread_menu = false)
+        .child(card)
+}
+
+fn menu_row(label: &str, p: &Palette, on_press: impl Fn(&mut App) + 'static) -> El {
+    el().role("button")
+        .label(label.to_owned())
+        .w_full()
+        .h(34.0)
+        .px(10.0)
+        .center_y()
+        .radius(6.0)
+        .hover(p.hover)
+        .child(text(label.to_owned()).font(font(12.5, 500.0)).color(p.text))
+        .on_press(on_press)
 }
 
 fn timeline(app: &App, p: &Palette) -> El {
@@ -2249,7 +2342,11 @@ fn composer(app: &App, p: &Palette) -> El {
     let detail = if let Some(notice) = &app.notice {
         text(notice.clone())
             .font(font(11.0, 500.0))
-            .color(p.danger)
+            .color(if app.notice_error {
+                p.danger
+            } else {
+                p.success
+            })
             .grow(1.0)
             .truncate()
     } else if let Some(pending) = &app.pending_send {
@@ -2299,6 +2396,7 @@ fn markdown_message(source: &str, streaming: bool, p: &Palette) -> El {
     Markdown::new(source.to_owned())
         .style(style)
         .streaming(streaming)
+        .hard_breaks(true)
         .build(&kit)
         .w_full()
 }

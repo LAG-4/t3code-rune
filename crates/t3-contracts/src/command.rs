@@ -89,6 +89,24 @@ pub fn respond_user_input(
     })
 }
 
+/// Pins or unpins a thread.
+pub fn set_thread_pinned(command_id: &str, thread_id: &str, pinned: bool) -> Value {
+    json!({
+        "type": if pinned { "thread.pin" } else { "thread.unpin" },
+        "commandId": command_id,
+        "threadId": thread_id,
+    })
+}
+
+/// Archives or unarchives a thread.
+pub fn set_thread_archived(command_id: &str, thread_id: &str, archived: bool) -> Value {
+    json!({
+        "type": if archived { "thread.archive" } else { "thread.unarchive" },
+        "commandId": command_id,
+        "threadId": thread_id,
+    })
+}
+
 /// Stops the thread's active run.
 pub fn thread_stop(command_id: &str, thread_id: &str) -> Value {
     json!({

@@ -199,6 +199,7 @@ fn main() {
                 Event::SearchResults { query, results } => {
                     println!("search {query:?}: {} match(es)", results.matches.len())
                 }
+                Event::ThreadAction { message } => println!("{message}"),
                 Event::Error { operation, message } => {
                     eprintln!("[error] {operation}: {message}");
                 }

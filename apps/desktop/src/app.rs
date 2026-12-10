@@ -55,6 +55,8 @@ pub struct App {
     pub search: TextEdit,
     pub search_results: Vec<t3_contracts::ThreadSearchMatch>,
     pub searching: bool,
+    pub thread_menu: bool,
+    pub notice_error: bool,
 }
 
 impl App {
@@ -97,6 +99,8 @@ impl App {
             search: TextEdit::new(""),
             search_results: Vec::new(),
             searching: false,
+            thread_menu: false,
+            notice_error: false,
         }
     }
 
@@ -220,6 +224,11 @@ impl App {
                 self.new_thread = None;
                 self.open_thread(&thread_id);
             }
+            Event::ThreadAction { message } => {
+                self.thread_menu = false;
+                self.notice = Some(message);
+                self.notice_error = false;
+            }
             Event::SearchResults { query, results } => {
                 if self.search.text.trim() == query {
                     self.search_results = results.matches;
@@ -229,6 +238,7 @@ impl App {
             Event::ProjectCreated { title } => {
                 self.add_project = None;
                 self.notice = Some(format!("Added {title}"));
+                self.notice_error = false;
             }
             Event::Responded { request_id } => {
                 self.answers.remove(&request_id);
@@ -236,11 +246,13 @@ impl App {
             }
             Event::Stopped { .. } => {
                 self.notice = Some("Stopped the run".to_owned());
+                self.notice_error = false;
             }
             Event::Error { operation, message } => {
                 if operation == "search" {
                     self.searching = false;
                     self.notice = Some(message);
+                    self.notice_error = true;
                     return;
                 }
                 if operation == "add project" {
@@ -265,6 +277,7 @@ impl App {
                     }
                 }
                 self.notice = Some(message);
+                self.notice_error = true;
             }
         }
     }
@@ -326,6 +339,37 @@ impl App {
         self.client.send(Command::SearchThreads { query });
     }
 
+    pub fn close_thread_menu(&mut self) {
+        self.thread_menu = false;
+    }
+
+    pub fn toggle_pin(&mut self) {
+        let Some(thread) = self.selected_thread() else {
+            return;
+        };
+        let thread_id = thread.id.clone();
+        let pinned = thread.pinned_at.is_none();
+        self.thread_menu = false;
+        self.client
+            .send(Command::SetThreadPinned { thread_id, pinned });
+    }
+
+    pub fn toggle_archive(&mut self) {
+        let Some(thread) = self.selected_thread() else {
+            return;
+        };
+        let thread_id = thread.id.clone();
+        let archived = thread.archived_at.is_none();
+        self.thread_menu = false;
+        self.client.send(Command::SetThreadArchived {
+            thread_id,
+            archived,
+        });
+        if archived {
+            self.go_home();
+        }
+    }
+
     pub fn clear_search(&mut self) {
         self.search.clear();
         self.search_results.clear();
@@ -383,6 +427,7 @@ impl App {
                 .map(|project| project.id.clone())
         }) else {
             self.notice = Some("Add a project before starting a thread".to_owned());
+            self.notice_error = true;
             return;
         };
         self.start_new_thread_in(&project_id);
@@ -599,6 +644,7 @@ impl App {
     }
 
     pub fn go_home(&mut self) {
+        self.thread_menu = false;
         self.selected = None;
         self.projection = None;
         self.loading_thread = false;
@@ -656,6 +702,11 @@ impl App {
         self.scene_home();
         self.providers = fixtures::providers();
         self.start_new_thread();
+    }
+
+    pub fn scene_thread_menu(&mut self) {
+        self.scene_thread();
+        self.thread_menu = true;
     }
 
     pub fn scene_thread(&mut self) {

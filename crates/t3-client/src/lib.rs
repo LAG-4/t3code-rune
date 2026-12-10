@@ -76,6 +76,16 @@ pub enum Command {
     SearchThreads {
         query: String,
     },
+    /// Pin or unpin a thread.
+    SetThreadPinned {
+        thread_id: String,
+        pinned: bool,
+    },
+    /// Archive or unarchive a thread.
+    SetThreadArchived {
+        thread_id: String,
+        archived: bool,
+    },
 }
 
 /// Where a connection is in its lifecycle.
@@ -144,6 +154,10 @@ pub enum Event {
     SearchResults {
         query: String,
         results: t3_contracts::ThreadSearchResults,
+    },
+    /// A thread action was accepted.
+    ThreadAction {
+        message: String,
     },
     /// A stop request was accepted.
     Stopped {

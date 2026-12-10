@@ -10,6 +10,10 @@ use rune::{AppSpec, Key, KeyEvent, Tx};
 
 fn on_key(app: &mut App, event: &KeyEvent, _tx: &mut Tx) -> bool {
     match event.key {
+        Key::Escape if app.thread_menu => {
+            app.close_thread_menu();
+            true
+        }
         Key::Escape if app.add_project.is_some() => {
             app.cancel_add_project();
             true
@@ -42,6 +46,7 @@ fn main() {
             ("new-thread", |s: &mut App| s.scene_new_thread()),
             ("add-project", |s: &mut App| s.scene_add_project()),
             ("thread", |s: &mut App| s.scene_thread()),
+            ("thread-menu", |s: &mut App| s.scene_thread_menu()),
         ],
         ..AppSpec::new("T3 Code", (1280.0, 840.0), App::new, ui::view)
     });
