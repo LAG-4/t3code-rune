@@ -9,6 +9,10 @@ use t3_contracts::{Message, PlanStep, ProjectShell, ThreadShell, TurnItem};
 use crate::app::{
     AddProjectForm, App, NewThreadForm, connection_label, relative_time, server_label,
 };
+use crate::icons;
+use crate::model_picker::{
+    option_popup as model_option_popup, trigger as model_trigger, view as model_picker,
+};
 use crate::theme::{Palette, palette, status_color};
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -33,8 +37,21 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         root
     };
-    if app.palette_open {
+    let root = if app.palette_open {
         root.child(command_palette(app, &p))
+    } else {
+        root
+    };
+    if app.model_picker.is_some() {
+        root.child(
+            el().key("model-dismiss")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .on_press(|s: &mut App| s.model_picker = None),
+        )
+        .child(model_picker(app, &p))
+        .child(model_option_popup(app, &p))
     } else {
         root
     }
@@ -158,12 +175,14 @@ fn command_palette(app: &App, p: &Palette) -> El {
         )
 }
 
-fn font(size: f32, weight: f32) -> TextStyle {
-    TextStyle::new(size, weight)
+pub(crate) fn font(size: f32, weight: f32) -> TextStyle {
+    TextStyle::new(size, weight).family(rune::Family::Named(
+        "-apple-system, BlinkMacSystemFont, Inter Variable, Segoe UI, system-ui, sans-serif",
+    ))
 }
 
 fn body_font() -> TextStyle {
-    TextStyle::new(13.5, 400.0).lh(21.0)
+    font(14.0, 400.0).lh(22.0)
 }
 
 fn dot(color: Color, size: f32) -> El {
@@ -173,7 +192,7 @@ fn dot(color: Color, size: f32) -> El {
         .shrink_by(0.0)
 }
 
-fn divider(p: &Palette) -> El {
+pub(crate) fn divider(p: &Palette) -> El {
     el().w_full().h(1.0).fill(p.border)
 }
 
@@ -392,8 +411,13 @@ fn sidebar(app: &App, p: &Palette) -> El {
     if let Some(shell) = &app.shell {
         for (project, threads) in grouped(shell) {
             list = list
-                .child(project_header(&project, threads.len(), p))
-                .children(threads.iter().map(|thread| thread_row(app, thread, p)))
+                .child(project_header(app, &project, threads.len(), p))
+                .children(
+                    threads
+                        .iter()
+                        .filter(|_| !app.collapsed_projects.contains(&project.id))
+                        .map(|thread| thread_row(app, thread, p)),
+                )
                 .child(el().key(format!("project-gap-{}", project.id)).h(10.0));
         }
     }
@@ -453,36 +477,47 @@ fn sidebar(app: &App, p: &Palette) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], p.border)
         .child(header)
         .child(
-            row().w_full().shrink_by(0.0).px(8.0).pt(8.0).child(
-                text_input(&app.search, font(12.0, 400.0))
-                    .key("thread-search")
-                    .label("Search threads")
-                    .placeholder("Search threads…", p.text_faint)
-                    .color(p.text)
-                    .w_full()
-                    .h(30.0)
-                    .padding(8.0)
-                    .radius(6.0)
-                    .fill(p.card)
-                    .border(1.0, p.border)
-                    .on_edit(|s: &mut App| &mut s.search)
-                    .on_input_change(|s: &mut App, _| s.search_changed()),
-            ),
-        )
-        .child(
-            row().w_full().shrink_by(0.0).px(8.0).pt(8.0).child(
-                el().key("new-thread")
-                    .role("button")
-                    .label("New thread")
-                    .w_full()
-                    .h(30.0)
-                    .center()
-                    .radius(6.0)
-                    .fill(p.card)
-                    .hover(p.selected)
-                    .child(text("+  New thread").font(font(12.0, 550.0)).color(p.text))
-                    .on_press(|s: &mut App| s.start_new_thread()),
-            ),
+            row()
+                .w_full()
+                .shrink_by(0.0)
+                .px(8.0)
+                .pt(8.0)
+                .gap(4.0)
+                .center_y()
+                .child(
+                    row()
+                        .grow(1.0)
+                        .h(32.0)
+                        .px(8.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(6.0)
+                        .hover(p.hover)
+                        .child(rune::icon(&icons::SEARCH, 16.0).color(p.text_dim))
+                        .child(
+                            text_input(&app.search, font(14.0, 500.0))
+                                .key("thread-search")
+                                .label("Search threads")
+                                .placeholder("Search", p.text_dim)
+                                .color(p.text)
+                                .grow(1.0)
+                                .h(32.0)
+                                .single_line()
+                                .on_edit(|s: &mut App| &mut s.search)
+                                .on_input_change(|s: &mut App, _| s.search_changed()),
+                        ),
+                )
+                .child(
+                    el().key("new-thread")
+                        .role("button")
+                        .label("New thread")
+                        .size(32.0, 32.0)
+                        .center()
+                        .radius(6.0)
+                        .hover(p.hover)
+                        .child(rune::icon(&icons::SQUARE_PEN, 16.0).color(p.text_dim))
+                        .on_press(|s: &mut App| s.start_new_thread()),
+                ),
         )
         .child(
             row().w_full().shrink_by(0.0).px(8.0).pt(4.0).child(
@@ -663,8 +698,10 @@ fn grouped(shell: &t3_contracts::ShellSnapshot) -> Vec<(ProjectShell, Vec<Thread
     groups
 }
 
-fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
+fn project_header(app: &App, project: &ProjectShell, count: usize, p: &Palette) -> El {
     let id = project.id.clone();
+    let toggle_id = id.clone();
+    let collapsed = app.collapsed_projects.contains(&id);
     row()
         .key(format!("project-header-{}", project.id))
         .w_full()
@@ -672,6 +709,33 @@ fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
         .px(10.0)
         .gap(6.0)
         .center_y()
+        .child(
+            el().role("button")
+                .label(format!(
+                    "{} {}",
+                    if collapsed { "Expand" } else { "Collapse" },
+                    project.display_title()
+                ))
+                .size(16.0, 24.0)
+                .center()
+                .child(
+                    rune::icon(
+                        if collapsed {
+                            &icons::CHEVRON_RIGHT
+                        } else {
+                            &icons::CHEVRON_DOWN
+                        },
+                        14.0,
+                    )
+                    .color(p.text_faint),
+                )
+                .on_press(move |s: &mut App| {
+                    if !s.collapsed_projects.remove(&toggle_id) {
+                        s.collapsed_projects.insert(toggle_id.clone());
+                    }
+                }),
+        )
+        .child(rune::icon(&icons::FOLDER, 14.0).color(p.text_faint))
         .child(
             text(project.display_title().to_owned())
                 .font(font(14.0, 500.0))
@@ -691,7 +755,7 @@ fn project_header(project: &ProjectShell, count: usize, p: &Palette) -> El {
                 .center()
                 .radius(4.0)
                 .hover(p.hover)
-                .child(text("+").font(font(13.0, 600.0)).color(p.text_faint))
+                .child(rune::icon(&icons::PLUS, 14.0).color(p.text_faint))
                 .on_press(move |s: &mut App| s.start_new_thread_in(&id)),
         )
 }
@@ -1106,86 +1170,7 @@ fn new_thread_view(app: &App, form: &NewThreadForm, p: &Palette) -> El {
     body = body.child(project_list);
     body = body.child(section_title("Model", p));
 
-    let usable: Vec<&t3_contracts::Provider> = app
-        .providers
-        .iter()
-        .filter(|provider| provider.usable())
-        .collect();
-    let mut models = col().w_full().gap(10.0);
-    for provider in &usable {
-        let mut group = col().w_full().gap(2.0).child(
-            row()
-                .w_full()
-                .h(26.0)
-                .px(10.0)
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text(provider.display_name().to_owned())
-                        .font(font(11.5, 650.0).tracking(0.3))
-                        .color(p.text_dim)
-                        .grow(1.0),
-                )
-                .child(
-                    text(provider.auth.status.clone())
-                        .font(font(10.5, 400.0))
-                        .color(p.text_faint),
-                ),
-        );
-        for model in provider.runnable_models() {
-            let selected = form.model.as_ref().is_some_and(|selection| {
-                selection.instance_id == provider.instance_id && selection.model == model.slug
-            });
-            let instance_id = provider.instance_id.clone();
-            let slug = model.slug.clone();
-            group = group.child(
-                row()
-                    .key(format!(
-                        "pick-model-{}-{}",
-                        provider.instance_id, model.slug
-                    ))
-                    .role("button")
-                    .label(model.display_name().to_owned())
-                    .w_full()
-                    .h(32.0)
-                    .px(10.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(if selected { p.selected } else { p.card })
-                    .hover(p.selected)
-                    .hit()
-                    .on_press(move |s: &mut App| s.select_model(&instance_id, &slug))
-                    .child(dot(if selected { p.success } else { p.text_faint }, 5.0))
-                    .child(
-                        text(model.display_name().to_owned())
-                            .font(font(12.5, 500.0))
-                            .color(p.text)
-                            .grow(1.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(model.slug.clone())
-                            .font(font(10.5, 400.0).mono())
-                            .color(p.text_faint),
-                    ),
-            );
-        }
-        models = models.child(group);
-    }
-    if usable.is_empty() {
-        models = models.child(
-            text(
-                "No signed-in providers yet. Sign in from T3 Code, or run `t3 auth` for the \
-                 provider you want to use here.",
-            )
-            .font(font(12.0, 400.0))
-            .color(p.text_dim)
-            .w_full()
-            .wrap(),
-        );
-    }
-    body = body.child(models);
+    body = body.child(model_trigger(app, p));
 
     body = body.child(section_title("Permissions", p));
     let mut modes = row().w_full().gap(6.0);
@@ -1452,7 +1437,8 @@ fn diff_panel(app: &App, p: &Palette) -> El {
     }
     col()
         .key("diff-panel")
-        .w(500.0)
+        .w_frac(0.45)
+        .max_w(500.0)
         .h_full()
         .shrink_by(0.0)
         .fill(p.sidebar)
@@ -1572,7 +1558,7 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
             .gap(4.0)
             .on_press(|s: &mut App| s.thread_menu = true)
             .child(text(title).font(font(14.0, 500.0)).color(p.text).truncate())
-            .child(text("⌄").font(font(12.0, 400.0)).color(p.text_faint)),
+            .child(rune::icon(&icons::CHEVRON_DOWN, 14.0).color(p.text_faint)),
     );
     row()
         .w_full()
@@ -1602,7 +1588,7 @@ fn thread_header(app: &App, thread: Option<&ThreadShell>, p: &Palette) -> El {
                 .center()
                 .radius(6.0)
                 .hover(p.hover)
-                .child(text("⋯").font(font(15.0, 600.0)).color(p.text_dim))
+                .child(rune::icon(&icons::ELLIPSIS, 16.0).color(p.text_dim))
                 .on_press(|s: &mut App| s.thread_menu = true),
         )
 }
@@ -2572,11 +2558,15 @@ fn composer(app: &App, p: &Palette) -> El {
         .fill(if enabled { p.primary } else { p.selected })
         .hover(if enabled { p.hover } else { p.selected })
         .disabled(!enabled)
-        .child(
-            text(if stopping { "■" } else { "↑" })
-                .font(font(15.0, 600.0))
-                .color(if enabled { p.on_primary } else { p.text_faint }),
-        )
+        .child(if stopping {
+            el().size(8.0, 8.0).radius(1.5).fill(p.on_primary)
+        } else {
+            rune::icon(&icons::ARROW_UP, 16.0).color(if enabled {
+                p.on_primary
+            } else {
+                p.text_faint
+            })
+        })
         .on_press(move |s: &mut App| {
             if stopping {
                 s.stop_thread();
@@ -2585,18 +2575,7 @@ fn composer(app: &App, p: &Palette) -> El {
             }
         });
     let mut controls = row().w_full().px(8.0).pb(8.0).gap(8.0).center_y();
-    if let Some(model) = thread
-        .and_then(|thread| thread.model_selection.as_ref())
-        .and_then(|selection| selection.get("model"))
-        .and_then(serde_json::Value::as_str)
-    {
-        controls = controls.child(
-            text(model.to_owned())
-                .font(font(12.0, 500.0))
-                .color(p.text_dim)
-                .truncate(),
-        );
-    }
+    controls = controls.child(model_trigger(app, p));
     controls = controls.child(el().grow(1.0)).child(send);
     let mut shell = col().w_full().max_w(736.0).gap(8.0).child(
         col()
@@ -2623,6 +2602,7 @@ fn composer(app: &App, p: &Palette) -> El {
         }
         if let Some(branch) = &thread.branch {
             context = context
+                .child(rune::icon(&icons::GIT_BRANCH, 12.0).color(p.text_faint))
                 .child(text("/").font(font(11.0, 400.0)).color(p.text_faint))
                 .child(
                     text(branch.clone())

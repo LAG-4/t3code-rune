@@ -3655,6 +3655,7 @@ dependencies = [
  "serde_json",
  "t3-client",
  "t3-contracts",
+ "url",
 ]
 
 [[package]]

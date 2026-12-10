@@ -13,6 +13,7 @@ path = "src/main.rs"
 t3-contracts = { path = "../../crates/t3-contracts" }
 t3-client = { path = "../../crates/t3-client" }
 serde_json = { workspace = true }
+url = { workspace = true }
 chrono = { version = "0.4", default-features = true }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "cf699c6b7b76e2d0da21025b13cabb82dbc7fdbd", default-features = false, features = ["markdown", "syntax"] }
 

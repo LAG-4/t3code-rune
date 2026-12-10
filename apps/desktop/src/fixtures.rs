@@ -16,6 +16,9 @@ fn thread(id: &str, project: &str, title: &str, status: &str, seconds_ago: i64) 
         project_id: project.to_owned(),
         title: title.to_owned(),
         status: status.to_owned(),
+        model_selection: Some(
+            serde_json::json!({"instanceId":"codex", "model":"gpt-6.1-sol", "options":{"reasoningEffort":"medium"}}),
+        ),
         runtime_mode: "full-access".to_owned(),
         interaction_mode: "default".to_owned(),
         created_at: iso(seconds_ago + 600),
@@ -370,27 +373,47 @@ fn provider(instance: &str, name: &str, auth: &str, models: &[(&str, &str, bool)
 }
 
 pub fn providers() -> Vec<Provider> {
+    let capabilities = serde_json::from_value::<t3_contracts::ModelCapabilities>(serde_json::json!({
+        "optionDescriptors": [
+            { "id":"reasoningEffort", "label":"Reasoning", "type":"select", "role":"reasoning", "currentValue":"low", "options":[
+                {"id":"low","label":"Low","isDefault":true}, {"id":"medium","label":"Medium"},
+                {"id":"high","label":"High"}, {"id":"xhigh","label":"Extra High"},
+                {"id":"max","label":"Max"}, {"id":"ultra","label":"Ultra"}
+            ]},
+            { "id":"serviceTier", "label":"Speed", "type":"select", "currentValue":"default", "options":[
+                {"id":"default","label":"Standard","isDefault":true}, {"id":"fast","label":"Fast"}
+            ]},
+            { "id":"cyberAccessProgram", "label":"Cyber Access", "type":"select", "currentValue":"standard", "options":[
+                {"id":"standard","label":"Standard","isDefault":true}, {"id":"daybreakBlue","label":"Daybreak Blue"}
+            ]}
+        ]
+    })).expect("fixture capabilities");
+    let mut codex = provider(
+        "codex",
+        "Codex",
+        "authenticated",
+        &[
+            ("gpt-6.2-sol", "GPT-6.2-Sol", false),
+            ("gpt-6.2-astra", "GPT-6.2-Astra", false),
+            ("gpt-6.1-terra", "GPT-6.1 Terra", false),
+            ("gpt-6.1-sol", "GPT-6.1-Sol", true),
+            ("gpt-6-astra", "GPT-6-Astra", false),
+            ("gpt-6-luna", "GPT-6-Luna", false),
+            ("gpt-5.6-sol", "GPT-5.6-Sol", false),
+        ],
+    );
+    for model in &mut codex.models {
+        model.capabilities = Some(capabilities.clone());
+        model.is_legacy = model.slug == "gpt-5.6-sol";
+    }
     vec![
+        codex,
         provider(
-            "codex",
-            "Codex",
+            "opencode",
+            "OpenCode",
             "authenticated",
-            &[
-                ("gpt-6-luna", "GPT-6 Luna", true),
-                ("gpt-6-sol", "GPT-6 Sol", false),
-                ("gpt-6-astra", "GPT-6 Astra", false),
-            ],
+            &[("openai/gpt-5", "GPT-5", true)],
         ),
-        provider(
-            "claudeAgent",
-            "Claude",
-            "authenticated",
-            &[
-                ("claude-sonnet-5-5", "Claude Sonnet 5.5", true),
-                ("claude-opus-5-5", "Claude Opus 5.5", false),
-            ],
-        ),
-        provider("cursor", "Cursor", "unauthenticated", &[]),
     ]
 }
 
