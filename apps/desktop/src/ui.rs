@@ -11,6 +11,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = palette(cx.system_dark());
     let [top, right, bottom, left] = cx.safe_area();
     let root = col()
+        .key("root")
         .w_full()
         .h_full()
         .pt(top)
@@ -203,7 +204,7 @@ fn field_label(label: &str, p: &Palette) -> El {
 
 fn main_layout(app: &App, p: &Palette) -> El {
     let connected = app.connected();
-    let mut content = col().grow(1.0).h_full().min_h(0.0).shrink();
+    let mut content = col().key("content").grow(1.0).h_full().min_h(0.0).shrink();
     if !connected {
         content = content.child(reconnect_banner(app, p).key("reconnect-banner"));
     }
@@ -215,6 +216,7 @@ fn main_layout(app: &App, p: &Palette) -> El {
         home(app, p)
     });
     row()
+        .key("main")
         .w_full()
         .h_full()
         .fill(p.bg)

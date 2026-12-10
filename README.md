@@ -8,6 +8,8 @@ client written from scratch in Rust. The server stays on Node; this repository i
 
 ![T3 Code Rune thread view](docs/assets/thread.png)
 
+![New thread with provider and model picker](docs/assets/new-thread.png)
+
 ## Status
 
 Early, but alive against a real server:
