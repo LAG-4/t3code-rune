@@ -67,6 +67,18 @@ cargo run -p t3-client --bin t3probe -- --url http://127.0.0.1:4377 --token <tok
   --thread <thread-id> --send "Hello from Rust"
 ```
 
+### macOS DMG
+
+On a Mac with Xcode command line tools:
+
+```sh
+apps/desktop/scripts/package-macos.sh
+# -> dist/T3CodeRune.dmg
+```
+
+The app is ad-hoc signed, not notarized: if Gatekeeper quarantines a downloaded copy, right-click
+Open once, or `xattr -dr com.apple.quarantine "/Applications/T3 Code Rune.app"`.
+
 ### Headless snapshots
 
 The app renders without a display, which is how the UI is reviewed in CI and by agents:
