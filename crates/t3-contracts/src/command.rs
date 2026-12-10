@@ -98,6 +98,15 @@ pub fn set_thread_pinned(command_id: &str, thread_id: &str, pinned: bool) -> Val
     })
 }
 
+pub fn set_thread_model(command_id: &str, thread_id: &str, model: &crate::ModelSelection) -> Value {
+    json!({
+        "type": "thread.model-selection.set",
+        "commandId": command_id,
+        "threadId": thread_id,
+        "modelSelection": model,
+    })
+}
+
 /// Archives or unarchives a thread.
 pub fn set_thread_archived(command_id: &str, thread_id: &str, archived: bool) -> Value {
     json!({

@@ -56,6 +56,18 @@ pub struct NewThreadForm {
     pub submitting: bool,
 }
 
+pub struct ModelPicker {
+    pub query: TextEdit,
+    pub instance_id: String,
+    pub highlighted: usize,
+    pub just_opened: bool,
+    pub selection: Option<ModelSelection>,
+    pub show_legacy: bool,
+    pub option_menu: Option<String>,
+    pub focus_effort: bool,
+    pub hovered_model: Option<String>,
+}
+
 pub struct App {
     pub client: Client,
     pub status: Status,
@@ -84,6 +96,10 @@ pub struct App {
     pub diff_loading: bool,
     pub diff: Option<t3_contracts::ThreadDiff>,
     pub diff_error: Option<String>,
+    pub favorites: Vec<t3_contracts::ModelFavorite>,
+    pub pending_favorites: HashMap<(String, String), bool>,
+    pub collapsed_projects: std::collections::HashSet<String>,
+    pub model_picker: Option<ModelPicker>,
     pub palette_open: bool,
     pub palette_query: TextEdit,
     pub palette_selected: usize,
@@ -136,6 +152,10 @@ impl App {
             diff_loading: false,
             diff: None,
             diff_error: None,
+            favorites: Vec::new(),
+            pending_favorites: HashMap::new(),
+            collapsed_projects: std::collections::HashSet::new(),
+            model_picker: None,
             palette_open: false,
             palette_query: TextEdit::new(""),
             palette_selected: 0,
@@ -155,6 +175,38 @@ impl App {
     }
 
     pub fn poll(&mut self, tx: &mut rune::Tx) -> bool {
+        if let Some(picker) = &mut self.model_picker {
+            if picker.just_opened {
+                tx.focus("model-search", false);
+                picker.just_opened = false;
+            }
+        }
+        if self
+            .model_picker
+            .as_ref()
+            .is_some_and(|picker| picker.focus_effort)
+        {
+            let selection = self.active_model();
+            if let Some(descriptor) = self
+                .active_descriptors()
+                .iter()
+                .find(|descriptor| descriptor.is_reasoning())
+            {
+                if let Some(id) = descriptor
+                    .value(selection.as_ref())
+                    .and_then(|value| match value {
+                        serde_json::Value::String(value) => Some(value),
+                        serde_json::Value::Bool(value) => Some(value.to_string()),
+                        _ => None,
+                    })
+                {
+                    tx.focus(format!("effort-{id}"), false);
+                }
+            }
+            if let Some(picker) = &mut self.model_picker {
+                picker.focus_effort = false;
+            }
+        }
         if self.palette_just_opened {
             tx.focus("palette-input", false);
             self.palette_just_opened = false;
@@ -172,6 +224,9 @@ impl App {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Status(status) => {
+                if status.state != ConnectionState::Connected {
+                    self.pending_favorites.clear();
+                }
                 let connected = status.state == ConnectionState::Connected;
                 if connected {
                     self.connecting = false;
@@ -245,7 +300,17 @@ impl App {
             Event::Sent { .. } => {
                 self.pending_send = None;
             }
+            Event::ModelFavorites(favorites) => {
+                self.pending_favorites.retain(|(provider, model), desired| {
+                    favorites
+                        .iter()
+                        .any(|favorite| &favorite.provider == provider && &favorite.model == model)
+                        != *desired
+                });
+                self.favorites = favorites;
+            }
             Event::Providers(catalog) => {
+                self.favorites = catalog.settings.favorites.unwrap_or_default();
                 self.providers = catalog.providers;
                 if self
                     .new_thread
@@ -299,6 +364,9 @@ impl App {
                 self.notice_error = false;
             }
             Event::Error { operation, message } => {
+                if operation == "favorites" {
+                    self.pending_favorites.clear();
+                }
                 if operation == "diff" {
                     self.diff_loading = false;
                     self.diff_error = Some(message);
@@ -360,6 +428,8 @@ impl App {
     }
 
     pub fn disconnect(&mut self) {
+        self.pending_favorites.clear();
+        self.model_picker = None;
         self.client.send(Command::Disconnect);
         self.shell = None;
         self.selected = None;
@@ -371,6 +441,7 @@ impl App {
     }
 
     pub fn open_thread(&mut self, thread_id: &str) {
+        self.model_picker = None;
         if self.selected.as_deref() == Some(thread_id) {
             return;
         }
@@ -759,11 +830,289 @@ impl App {
         }
     }
 
-    pub fn select_model(&mut self, instance_id: &str, model: &str) {
-        if let Some(form) = &mut self.new_thread {
-            form.model = Some(ModelSelection::new(instance_id, model));
-            form.error = None;
+    pub fn active_model(&self) -> Option<ModelSelection> {
+        if let Some(selection) = self
+            .model_picker
+            .as_ref()
+            .and_then(|picker| picker.selection.clone())
+        {
+            return Some(selection);
         }
+        self.new_thread
+            .as_ref()
+            .and_then(|form| form.model.clone())
+            .or_else(|| {
+                self.selected_thread()?
+                    .model_selection
+                    .as_ref()
+                    .and_then(parse_model_selection)
+            })
+    }
+
+    pub fn open_model_picker(&mut self) {
+        let selection = self.active_model();
+        let instance_id = selection
+            .as_ref()
+            .map(|model| model.instance_id.clone())
+            .or_else(|| {
+                self.providers
+                    .iter()
+                    .find(|provider| provider.usable())
+                    .map(|provider| provider.instance_id.clone())
+            })
+            .unwrap_or_default();
+        self.model_picker = Some(ModelPicker {
+            query: TextEdit::new(""),
+            instance_id,
+            highlighted: 0,
+            just_opened: true,
+            selection,
+            show_legacy: false,
+            option_menu: None,
+            focus_effort: false,
+            hovered_model: None,
+        });
+        let active = self.active_model();
+        let selected = self
+            .model_choices()
+            .iter()
+            .position(|(provider, model)| {
+                active.as_ref().is_some_and(|active| {
+                    active.instance_id == provider.instance_id && active.model == model.slug
+                })
+            })
+            .unwrap_or(0);
+        if let Some(picker) = &mut self.model_picker {
+            picker.highlighted = selected;
+        }
+        if self.providers.is_empty() {
+            self.client.send(Command::RefreshProviders);
+        }
+    }
+
+    pub fn model_choices(&self) -> Vec<(&Provider, &t3_contracts::ProviderModel)> {
+        let Some(picker) = &self.model_picker else {
+            return Vec::new();
+        };
+        let query = picker.query.text.trim().to_lowercase();
+        self.providers
+            .iter()
+            .filter(|provider| {
+                provider.usable()
+                    && (query.is_empty()
+                        && (provider.instance_id == picker.instance_id
+                            || picker.instance_id == "favorites")
+                        || !query.is_empty())
+            })
+            .flat_map(|provider| {
+                provider
+                    .session_models()
+                    .map(move |model| (provider, model))
+            })
+            .filter(|(provider, model)| {
+                if picker.instance_id == "favorites"
+                    && !self.is_model_favorite(&provider.instance_id, &model.slug)
+                {
+                    return false;
+                }
+                if query.is_empty()
+                    && model.is_legacy
+                    && !picker.show_legacy
+                    && !self.is_model_favorite(&provider.instance_id, &model.slug)
+                {
+                    return false;
+                }
+                query.is_empty()
+                    || format!(
+                        "{} {} {}",
+                        provider.display_name(),
+                        model.display_name(),
+                        model.slug
+                    )
+                    .to_lowercase()
+                    .contains(&query)
+            })
+            .collect()
+    }
+
+    pub fn move_model_highlight(&mut self, delta: isize) {
+        let count = self.model_choices().len();
+        if let Some(picker) = &mut self.model_picker {
+            picker.highlighted = if count == 0 {
+                0
+            } else {
+                picker
+                    .highlighted
+                    .saturating_add_signed(delta)
+                    .min(count - 1)
+            };
+        }
+    }
+
+    pub fn choose_highlighted_model(&mut self) {
+        let index = self
+            .model_picker
+            .as_ref()
+            .map(|picker| picker.highlighted)
+            .unwrap_or(0);
+        let choice = self
+            .model_choices()
+            .get(index)
+            .map(|(provider, model)| (provider.instance_id.clone(), model.slug.clone()));
+        if let Some((instance_id, model)) = choice {
+            self.select_model(&instance_id, &model);
+        }
+    }
+
+    pub fn select_model(&mut self, instance_id: &str, model: &str) {
+        if !self.providers.iter().any(|provider| {
+            provider.instance_id == instance_id
+                && provider.usable()
+                && provider.session_models().any(|item| item.slug == model)
+        }) {
+            return;
+        }
+        let previous = self.active_model();
+        let mut selection = previous
+            .clone()
+            .filter(|active| active.instance_id == instance_id && active.model == model)
+            .unwrap_or_else(|| ModelSelection::new(instance_id, model));
+        if selection.options.is_none() {
+            if let Some(capabilities) = self
+                .providers
+                .iter()
+                .find(|provider| provider.instance_id == instance_id)
+                .and_then(|provider| provider.models.iter().find(|item| item.slug == model))
+                .and_then(|model| model.capabilities.as_ref())
+            {
+                for descriptor in &capabilities.option_descriptors {
+                    if let Some(value) = previous
+                        .as_ref()
+                        .and_then(|previous| previous.option_value(&descriptor.id))
+                    {
+                        if descriptor.kind == "boolean" && value.is_boolean()
+                            || descriptor
+                                .options
+                                .iter()
+                                .any(|choice| value.as_str() == Some(choice.id.as_str()))
+                        {
+                            selection.set_option(&descriptor.id, value.clone());
+                        }
+                    }
+                }
+            }
+        }
+        self.apply_model_selection(selection);
+        if let Some(picker) = &mut self.model_picker {
+            picker.focus_effort = true;
+        }
+    }
+
+    pub fn apply_model_selection(&mut self, selection: ModelSelection) {
+        if let Some(picker) = &mut self.model_picker {
+            picker.selection = Some(selection.clone());
+        }
+        if let Some(form) = &mut self.new_thread {
+            form.model = Some(selection.clone());
+            form.error = None;
+        } else if let Some(thread_id) = self.selected.clone() {
+            self.client.send(Command::SetThreadModel {
+                thread_id,
+                model: selection,
+            });
+        }
+    }
+
+    pub fn active_descriptors(&self) -> Vec<t3_contracts::ProviderOptionDescriptor> {
+        let Some(selection) = self.active_model() else {
+            return Vec::new();
+        };
+        self.providers
+            .iter()
+            .find(|provider| provider.instance_id == selection.instance_id)
+            .and_then(|provider| {
+                provider
+                    .models
+                    .iter()
+                    .find(|model| model.slug == selection.model)
+            })
+            .and_then(|model| model.capabilities.as_ref())
+            .map(|cap| cap.option_descriptors.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_model_option(&mut self, id: &str, value: serde_json::Value) {
+        let Some(descriptor) = self
+            .active_descriptors()
+            .into_iter()
+            .find(|descriptor| descriptor.id == id)
+        else {
+            return;
+        };
+        let allowed = descriptor.kind == "boolean" && value.is_boolean()
+            || descriptor.kind == "select"
+                && descriptor.options.iter().any(|option| {
+                    value.as_str() == Some(option.id.as_str())
+                        && !descriptor.prompt_injected_values.contains(&option.id)
+                });
+        if !allowed {
+            return;
+        }
+        if let Some(mut selection) = self.active_model() {
+            selection.set_option(id, value);
+            self.apply_model_selection(selection);
+        }
+        if let Some(picker) = &mut self.model_picker {
+            picker.option_menu = None;
+        }
+    }
+
+    pub fn current_runtime_mode(&self) -> &str {
+        self.new_thread
+            .as_ref()
+            .map(|form| form.runtime_mode.as_str())
+            .or_else(|| {
+                self.selected_thread()
+                    .map(|thread| thread.runtime_mode.as_str())
+            })
+            .unwrap_or("full-access")
+    }
+
+    pub fn change_runtime_mode(&mut self, mode: &str) {
+        if let Some(form) = &mut self.new_thread {
+            form.runtime_mode = mode.to_owned();
+        } else if let Some(thread_id) = self.selected.clone() {
+            self.client.send(Command::SetRuntimeMode {
+                thread_id,
+                mode: mode.to_owned(),
+            });
+        }
+        if let Some(picker) = &mut self.model_picker {
+            picker.option_menu = None;
+        }
+    }
+
+    pub fn is_model_favorite(&self, provider: &str, model: &str) -> bool {
+        if let Some(desired) = self
+            .pending_favorites
+            .get(&(provider.to_owned(), model.to_owned()))
+        {
+            return *desired;
+        }
+        self.favorites
+            .iter()
+            .any(|favorite| favorite.provider == provider && favorite.model == model)
+    }
+
+    pub fn toggle_model_favorite(&mut self, provider: &str, model: &str) {
+        let favorite = !self.is_model_favorite(provider, model);
+        self.pending_favorites
+            .insert((provider.to_owned(), model.to_owned()), favorite);
+        self.client.send(Command::SetModelFavorite {
+            provider: provider.to_owned(),
+            model: model.to_owned(),
+            favorite,
+        });
     }
 
     pub fn create_thread(&mut self) {
@@ -928,6 +1277,7 @@ impl App {
     }
 
     pub fn go_home(&mut self) {
+        self.model_picker = None;
         self.thread_menu = false;
         self.diff_open = false;
         self.diff_loading = false;
@@ -1017,6 +1367,7 @@ impl App {
             .expect("the fixture always has a thread")
             .clone();
         self.selected = Some(thread.id.clone());
+        self.providers = fixtures::providers();
         self.projection = Some(fixtures::projection(&thread));
         self.shell = Some(shell);
         self.loading_thread = false;
@@ -1084,15 +1435,17 @@ fn parse_model_selection(value: &serde_json::Value) -> Option<ModelSelection> {
         .or_else(|| value.get("provider"))
         .and_then(serde_json::Value::as_str)?;
     let model = value.get("model").and_then(serde_json::Value::as_str)?;
-    Some(ModelSelection::new(instance_id, model))
+    let mut selection = ModelSelection::new(instance_id, model);
+    selection.options = value.get("options").cloned();
+    Some(selection)
 }
 
 fn pick_catalog_model(providers: &[Provider]) -> Option<ModelSelection> {
     for provider in providers.iter().filter(|provider| provider.usable()) {
         let model = provider
-            .runnable_models()
+            .session_models()
             .find(|model| model.is_default)
-            .or_else(|| provider.runnable_models().next())?;
+            .or_else(|| provider.session_models().next())?;
         return Some(ModelSelection::new(&provider.instance_id, &model.slug));
     }
     None

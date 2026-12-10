@@ -199,6 +199,9 @@ fn main() {
                 Event::SearchResults { query, results } => {
                     println!("search {query:?}: {} match(es)", results.matches.len())
                 }
+                Event::ModelFavorites(favorites) => {
+                    println!("{} favorite model(s)", favorites.len())
+                }
                 Event::ThreadAction { message } => println!("{message}"),
                 Event::ThreadDiff { thread_id, diff } => {
                     println!("diff for {thread_id}: {} patch(es)", diff.patches().len())

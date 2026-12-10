@@ -51,6 +51,7 @@ enum Pending {
         thread_id: String,
     },
     ServerConfig,
+    ModelFavorites,
     LaunchThread,
     Respond {
         request_id: String,
@@ -91,6 +92,7 @@ struct Actor {
     next_id: u64,
     backoff_until: Option<Instant>,
     refresh_in_flight: bool,
+    favorite_queue: std::collections::BTreeMap<(String, String), bool>,
 }
 
 pub async fn run(shared: Arc<Shared>, commands: mpsc::UnboundedReceiver<Command>) {
@@ -111,6 +113,7 @@ pub async fn run(shared: Arc<Shared>, commands: mpsc::UnboundedReceiver<Command>
         next_id: 0,
         backoff_until: None,
         refresh_in_flight: false,
+        favorite_queue: std::collections::BTreeMap::new(),
     };
     actor.run_loop().await;
 }
@@ -135,6 +138,25 @@ impl Actor {
                 },
             }
         }
+    }
+
+    async fn send_favorite_updates(&mut self) {
+        if self.favorite_queue.is_empty()
+            || self
+                .pending
+                .values()
+                .any(|pending| matches!(pending, Pending::ModelFavorites))
+        {
+            return;
+        }
+        let updates: Vec<serde_json::Value> = std::mem::take(&mut self.favorite_queue).into_iter()
+            .map(|((provider,model),favorite)|json!({"provider":provider,"model":model,"favorite":favorite})).collect();
+        self.request(
+            "server.updateSettings",
+            json!({"patch":{"setModelFavorites":updates}}),
+            Pending::ModelFavorites,
+        )
+        .await;
     }
 
     async fn handle_command(&mut self, command: Command) {
@@ -291,6 +313,28 @@ impl Actor {
                         } else {
                             "Unpinned the thread".to_owned()
                         },
+                    },
+                )
+                .await;
+            }
+            Command::SetModelFavorite {
+                provider,
+                model,
+                favorite,
+            } => {
+                self.favorite_queue.insert((provider, model), favorite);
+                self.send_favorite_updates().await;
+            }
+            Command::SetRuntimeMode { thread_id, mode } => {
+                self.request(DISPATCH_COMMAND, json!({"type":"thread.runtime-mode.set", "commandId":new_id(), "threadId":thread_id, "runtimeMode":mode}), Pending::ThreadAction { message: "Updated permissions".to_owned() }).await;
+            }
+            Command::SetThreadModel { thread_id, model } => {
+                let payload = t3_contracts::set_thread_model(&new_id(), &thread_id, &model);
+                self.request(
+                    DISPATCH_COMMAND,
+                    payload,
+                    Pending::ThreadAction {
+                        message: "Updated the model".to_owned(),
                     },
                 )
                 .await;
@@ -617,9 +661,33 @@ impl Actor {
                             message,
                         }),
                     },
+                    Pending::ModelFavorites => {
+                        match exit.into_result() {
+                            Ok(value) => {
+                                match serde_json::from_value::<t3_contracts::CatalogSettings>(value)
+                                {
+                                    Ok(settings) => self.shared.push(Event::ModelFavorites(
+                                        settings.favorites.unwrap_or_default(),
+                                    )),
+                                    Err(error) => self.shared.push(Event::Error {
+                                        operation: "favorites".to_owned(),
+                                        message: error.to_string(),
+                                    }),
+                                }
+                            }
+                            Err(message) => self.shared.push(Event::Error {
+                                operation: "favorites".to_owned(),
+                                message,
+                            }),
+                        };
+                        self.send_favorite_updates().await;
+                    }
                     Pending::ServerConfig => match exit.into_result() {
                         Ok(value) => match serde_json::from_value::<ProviderCatalog>(value) {
-                            Ok(catalog) => self.shared.push(Event::Providers(catalog)),
+                            Ok(mut catalog) => {
+                                catalog.expand_profiles();
+                                self.shared.push(Event::Providers(catalog));
+                            }
                             Err(error) => self.shared.push(Event::Error {
                                 operation: "providers".to_owned(),
                                 message: format!("Could not decode providers: {error}"),
@@ -820,6 +888,7 @@ impl Actor {
     }
 
     fn teardown_session(&mut self) {
+        self.favorite_queue.clear();
         self.sink = None;
         self.session = None;
         self.connecting = false;

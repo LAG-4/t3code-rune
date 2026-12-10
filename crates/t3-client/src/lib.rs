@@ -82,6 +82,19 @@ pub enum Command {
         thread_id: String,
         pinned: bool,
     },
+    SetModelFavorite {
+        provider: String,
+        model: String,
+        favorite: bool,
+    },
+    SetRuntimeMode {
+        thread_id: String,
+        mode: String,
+    },
+    SetThreadModel {
+        thread_id: String,
+        model: t3_contracts::ModelSelection,
+    },
     /// Archive or unarchive a thread.
     SetThreadArchived {
         thread_id: String,
@@ -148,6 +161,7 @@ pub enum Event {
     },
     /// The server's providers and models.
     Providers(t3_contracts::ProviderCatalog),
+    ModelFavorites(Vec<t3_contracts::ModelFavorite>),
     /// A pending request was answered.
     Responded {
         request_id: String,
