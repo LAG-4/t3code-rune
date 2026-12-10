@@ -117,7 +117,7 @@ def main():
                 env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"),
                            XDG_DATA_HOME=str(home / "data"), T3CODE_HOME=str(home / "t3"),
                            T3CODE_DISABLE_AUTO_UPDATE="1", WINIT_UNIX_BACKEND="x11", XDG_CURRENT_DESKTOP="GNOME")
-                cmd = ([str(args.rune.resolve()), "--scene", "connect", "--size", "1280x840"] if name == "rune" else
+                cmd = ([str(args.rune.resolve())] if name == "rune" else
                        [str(args.electron.resolve()), "--no-sandbox", "--disable-gpu", "--no-first-run", "--password-store=basic"])
                 x11.XClearWindow(display, root)
                 x11.XSync(display, 0)
